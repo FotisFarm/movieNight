@@ -21112,7 +21112,29 @@
     "poster_path": "/54C1qdaiSijIU5NeNb4WsPJdNkG.jpg",
     "runtime": 85,
     "ratings": {
+      "Μητσέας": "7.5",
       "Φώτης": "7.5"
+    },
+    "top3": {},
+    "watchlistVotes": []
+  },
+  {
+    "director": "Σταύρος Τσιώλης",
+    "movie": "Ας Περιμένουν οι Γυναίκες!",
+    "year": "1998",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt0300957",
+    "imdb_rating": 7.7,
+    "poster_path": "/yiAB8qh4Y6YNh6BcUYZwmTVywka.jpg",
+    "runtime": 87,
+    "ratings": {
+      "Μητσέας": "8",
+      "Παντελής": "4",
+      "Στέλιας": "7.5"
     },
     "top3": {},
     "watchlistVotes": []
