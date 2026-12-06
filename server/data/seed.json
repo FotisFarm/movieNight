@@ -21138,5 +21138,24 @@
     },
     "top3": {},
     "watchlistVotes": []
+  },
+  {
+    "director": "Παντελής Βούλγαρης",
+    "movie": "Όλα είναι Δρόμος",
+    "year": "1998",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt0164063",
+    "imdb_rating": 7.9,
+    "poster_path": "/w1O7wnL3DaKA0JLMY5B8m4XlOIo.jpg",
+    "runtime": 118,
+    "ratings": {
+      "Παντελής": "8.5"
+    },
+    "top3": {},
+    "watchlistVotes": []
   }
 ]
