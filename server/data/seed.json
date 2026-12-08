@@ -21153,7 +21153,26 @@
     "poster_path": "/w1O7wnL3DaKA0JLMY5B8m4XlOIo.jpg",
     "runtime": 118,
     "ratings": {
-      "Παντελής": "8.5"
+      "Παντελής": "9"
+    },
+    "top3": {},
+    "watchlistVotes": []
+  },
+  {
+    "director": "Παντελής Βούλγαρης",
+    "movie": "Πέτρινα Χρόνια",
+    "year": "1985",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt0089804",
+    "imdb_rating": 7.7,
+    "poster_path": "/cfM6P4I3j7S9zCImLjhtYJlRcxr.jpg",
+    "runtime": 142,
+    "ratings": {
+      "Παντελής": "9.5"
     },
     "top3": {},
     "watchlistVotes": []
