@@ -15847,6 +15847,7 @@
       "Μητσέας": 1
     },
     "watchlistVotes": [
+      "Μητσέας",
       "Στέλιας",
       "Φώτης"
     ]
@@ -21173,6 +21174,25 @@
     "runtime": 142,
     "ratings": {
       "Παντελής": "9.5"
+    },
+    "top3": {},
+    "watchlistVotes": []
+  },
+  {
+    "director": "Eric Bress, J. Mackye Gruber",
+    "movie": "The Butterfly Effect",
+    "year": "2004",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt0289879",
+    "imdb_rating": 7.6,
+    "poster_path": "/ea5iv7TWMh18fOKoRGgmtcg85Gx.jpg",
+    "runtime": 113,
+    "ratings": {
+      "Στέλιας": "5"
     },
     "top3": {},
     "watchlistVotes": []
