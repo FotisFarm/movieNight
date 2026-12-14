@@ -776,7 +776,9 @@
     "imdb_rating": 7.4,
     "poster_path": "/A8jYH43plz70dNmHy82zAHGTqxN.jpg",
     "runtime": 126,
-    "ratings": {},
+    "ratings": {
+      "Παντελής": "9.5"
+    },
     "top3": {},
     "watchlistVotes": []
   },
