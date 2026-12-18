@@ -6805,7 +6805,9 @@
     "imdb_rating": 7.3,
     "poster_path": "/3pdF1guvIxNgmhDkmXJHCCk0PkC.jpg",
     "runtime": 108,
-    "ratings": {},
+    "ratings": {
+      "Παντελής": "8"
+    },
     "top3": {},
     "watchlistVotes": []
   },
@@ -14947,7 +14949,7 @@
     "poster_path": "/qNbMsKVzigERgJUbwf8pKyZogpb.jpg",
     "runtime": 142,
     "ratings": {
-      "Παντελής": "8.5",
+      "Παντελής": "9",
       "Στέλιας": "9.5",
       "Φώτης": "10",
       "Λεόντιος": "9.2"
