@@ -14106,7 +14106,7 @@
     "runtime": 99,
     "ratings": {
       "Μητσέας": "10",
-      "Παντελής": "9",
+      "Παντελής": "10",
       "Στέλιας": "10",
       "Φώτης": "7"
     },
@@ -20783,8 +20783,8 @@
     "watchlistVotes": []
   },
   {
-    "director": "Pantelis Voulgaris",
-    "movie": "It's a Long Road",
+    "director": "Παντελής Βούλγαρης",
+    "movie": "Όλα είναι Δρόμος",
     "year": "1998",
     "rank": null,
     "mn": "",
@@ -20796,6 +20796,7 @@
     "poster_path": "/w1O7wnL3DaKA0JLMY5B8m4XlOIo.jpg",
     "runtime": 118,
     "ratings": {
+      "Παντελής": "9",
       "Λεόντιος": "8.5"
     },
     "top3": {},
@@ -21146,25 +21147,6 @@
   },
   {
     "director": "Παντελής Βούλγαρης",
-    "movie": "Όλα είναι Δρόμος",
-    "year": "1998",
-    "rank": null,
-    "mn": "",
-    "watchlist": "",
-    "tokens": "",
-    "tokenPts": 0,
-    "imdb_id": "tt0164063",
-    "imdb_rating": 7.9,
-    "poster_path": "/w1O7wnL3DaKA0JLMY5B8m4XlOIo.jpg",
-    "runtime": 118,
-    "ratings": {
-      "Παντελής": "9"
-    },
-    "top3": {},
-    "watchlistVotes": []
-  },
-  {
-    "director": "Παντελής Βούλγαρης",
     "movie": "Πέτρινα Χρόνια",
     "year": "1985",
     "rank": null,
@@ -21197,6 +21179,25 @@
     "runtime": 113,
     "ratings": {
       "Στέλιας": "5"
+    },
+    "top3": {},
+    "watchlistVotes": []
+  },
+  {
+    "director": "Celine Song",
+    "movie": "Past Lives",
+    "year": "2023",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt13238346",
+    "imdb_rating": 7.8,
+    "poster_path": "/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+    "runtime": 105,
+    "ratings": {
+      "Παντελής": "9"
     },
     "top3": {},
     "watchlistVotes": []
