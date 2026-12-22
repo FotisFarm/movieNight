@@ -21201,5 +21201,24 @@
     },
     "top3": {},
     "watchlistVotes": []
+  },
+  {
+    "director": "Fatih Akin",
+    "movie": "Soul Kitchen",
+    "year": "2009",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt1244668",
+    "imdb_rating": 7.2,
+    "poster_path": "/9Y2OQ7MFouzmVCMqqvZPLrzHF0F.jpg",
+    "runtime": 96,
+    "ratings": {
+      "Παντελής": "7"
+    },
+    "top3": {},
+    "watchlistVotes": []
   }
 ]
