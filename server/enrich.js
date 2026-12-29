@@ -35,6 +35,11 @@ async function getOriginalsGroup() {
   return cachedGroup1;
 }
 
+function invalidateOriginalsCache() {
+  cachedGroup1 = null;
+  cachedGroup1Time = 0;
+}
+
 function resolveGroupParams(options = {}) {
   const group = options.group;
   const groupId = group?.id || (typeof options.groupId === 'number' ? options.groupId : 1);
@@ -42,12 +47,13 @@ function resolveGroupParams(options = {}) {
     ? group.voters
     : (Array.isArray(options.voters) && options.voters.length > 0 ? options.voters : VOTERS);
   const guestVoters = group?.guestVoters || options.guestVoters || [];
+  const includeGuests = Boolean(group?.includeGuests ?? options.includeGuests);
   const groupSize = group?.groupSize || (typeof options.groupSize === 'number' ? options.groupSize : voters.length) || GROUP_SIZE;
-  return { groupId, voters, guestVoters, groupSize };
+  return { groupId, voters, guestVoters, includeGuests, groupSize };
 }
 
 async function enrichMovie(movie, options = {}) {
-  const { groupId, voters, guestVoters, groupSize } = resolveGroupParams(options);
+  const { groupId, voters, guestVoters, includeGuests, groupSize } = resolveGroupParams(options);
 
   const [ratings, top3, groupStatusRow, groupWlRows, legacyWlRows, origStatusRow] = await Promise.all([
     db.all('SELECT voter, score, comment FROM ratings WHERE movie_id = ?', movie.id),
@@ -92,7 +98,7 @@ async function enrichMovie(movie, options = {}) {
   }
 
   const coreScores = voters.map(v => ratingsMap[v]).filter(s => s != null);
-  const guestScores = guestVoters.map(v => ratingsMap[v]).filter(s => s != null);
+  const guestScores = includeGuests ? guestVoters.map(v => ratingsMap[v]).filter(s => s != null) : [];
   const scores = [...coreScores, ...guestScores];
   const n = scores.length;
   let score = null, fairScore = null, boostedScore = null, fairBoosted = null;
@@ -124,7 +130,7 @@ async function enrichMovie(movie, options = {}) {
   if (groupId !== 1) {
     const originalsGroup = await getOriginalsGroup();
     const origVoters = originalsGroup?.voters || VOTERS;
-    const origGuestVoters = originalsGroup?.guestVoters || [];
+    const origGuestVoters = originalsGroup?.includeGuests ? (originalsGroup?.guestVoters || []) : [];
     const origGroupSize = originalsGroup?.groupSize || origVoters.length || 5;
     const origScores = [];
     const origRatingsMap = {};
@@ -198,7 +204,7 @@ async function enrichMovie(movie, options = {}) {
 
 async function enrichMoviesBatch(movies, options = {}) {
   if (!movies.length) return [];
-  const { groupId, voters, guestVoters, groupSize } = resolveGroupParams(options);
+  const { groupId, voters, guestVoters, includeGuests, groupSize } = resolveGroupParams(options);
   const ids = movies.map(m => m.id);
   const placeholders = ids.map(() => '?').join(',');
 
@@ -229,7 +235,7 @@ async function enrichMoviesBatch(movies, options = {}) {
   if (groupId !== 1) {
     const originalsGroup = await getOriginalsGroup();
     originalsVoters = originalsGroup?.voters || VOTERS;
-    originalsGuestVoters = originalsGroup?.guestVoters || [];
+    originalsGuestVoters = originalsGroup?.includeGuests ? (originalsGroup?.guestVoters || []) : [];
     originalsGroupSize = originalsGroup?.groupSize || originalsVoters.length || 5;
   }
 
@@ -292,7 +298,7 @@ async function enrichMoviesBatch(movies, options = {}) {
     const watchlist = st ? st.watchlist === 1 : false;
 
     const coreScores = voters.map(v => ratings[v]).filter(s => s != null);
-    const guestScores = guestVoters.map(v => ratings[v]).filter(s => s != null);
+    const guestScores = includeGuests ? guestVoters.map(v => ratings[v]).filter(s => s != null) : [];
     const scores = [...coreScores, ...guestScores];
     const n = scores.length;
     let score = null, fairScore = null, boostedScore = null, fairBoosted = null;
@@ -397,4 +403,4 @@ async function enrichMoviesBatch(movies, options = {}) {
   });
 }
 
-module.exports = { enrichMovie, enrichMoviesBatch };
+module.exports = { enrichMovie, enrichMoviesBatch, invalidateOriginalsCache };

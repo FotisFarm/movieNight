@@ -14,6 +14,7 @@ const DEFAULTS = {
   isAdmin: false,
   isSiteAdmin: false,
   isGroupAdmin: false,
+  recap: { enabled: false, preset: 'rewind', customLabel: '', year: '2026' },
 };
 
 const AppConfigContext = createContext({
@@ -50,26 +51,30 @@ export function AppConfigProvider({ children }) {
   );
   const canToggleGuests = !isGuestUser && (isSiteAdminUser || isGroupAdminUser);
 
-  const setIncludeGuests = useCallback((val) => {
+  const setIncludeGuests = useCallback(async (val) => {
     if (!canToggleGuests) return;
-    setIncludeGuestsState(prev => {
-      const next = typeof val === 'function' ? val(prev) : Boolean(val);
-      try {
-        localStorage.setItem('mn_include_guests', String(next));
-      } catch (_) {}
-      fetch('/api/config/toggle-guests', {
+    const next = typeof val === 'function' ? val(includeGuests) : Boolean(val);
+    try {
+      const res = await fetch('/api/config/toggle-guests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ includeGuests: next })
-      }).catch(() => {});
-      return next;
-    });
-  }, [canToggleGuests]);
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({ includeGuests: next }));
+      const confirmed = data?.includeGuests !== undefined ? Boolean(data.includeGuests) : next;
+      try {
+        localStorage.setItem('mn_include_guests', String(confirmed));
+      } catch (_) {}
+      setIncludeGuestsState(confirmed);
+      setConfig(prev => ({ ...prev, includeGuests: confirmed }));
+    } catch (_) {}
+  }, [canToggleGuests, includeGuests]);
 
   const toggleIncludeGuests = useCallback(() => {
     if (!canToggleGuests) return;
-    setIncludeGuests(prev => !prev);
-  }, [canToggleGuests, setIncludeGuests]);
+    setIncludeGuests(!includeGuests);
+  }, [canToggleGuests, includeGuests, setIncludeGuests]);
 
   const refreshConfig = useCallback(() => {
     return fetch('/api/config')

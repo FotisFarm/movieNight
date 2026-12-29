@@ -93,7 +93,7 @@ function panelType(panelKey) {
 }
 
 export default function Rankings() {
-  const { activeGroup }               = useAppConfig();
+  const { activeGroup, includeGuests } = useAppConfig();
   const [data, setData]               = useState(null);
   const [loading, setLoading]         = useState(true);
   const [selectedId, setSelectedId]   = useState(null);
@@ -143,7 +143,7 @@ export default function Rankings() {
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [location.key, minDirFilms, activeGroup?.id]);
+  }, [location.key, minDirFilms, activeGroup?.id, includeGuests]);
 
   function changeMinDirFilms(n) {
     setMinDirFilms(n);

@@ -92,7 +92,7 @@ function RankingRow({ m, index, draggable, onOpen, onTrailer }) {
 }
 
 export default function Watchlist({ voter }) {
-  const { voters, isAdmin: configIsAdmin, activeGroup } = useAppConfig();
+  const { voters, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const isGroupAdmin = Boolean(activeGroup?.members?.some(m => (m.displayName === voter || m.username === voter) && m.role === 'admin'));
   const isAdmin = Boolean(configIsAdmin || sessionStorage.getItem('isAdmin') === 'true' || voter === 'mnAdmin' || isGroupAdmin);
   const [movies, setMovies]         = useState([]);
@@ -150,7 +150,7 @@ export default function Watchlist({ voter }) {
       .then(ms => setMovies(ms))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, includeGuests]);
 
   // Prune stale manual order groups when vote counts change
   useEffect(() => {

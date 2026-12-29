@@ -62,6 +62,11 @@ router.get('/', ah(async (req, res) => {
     params.push(`%${provider}%`);
   }
 
+  const activeGroupVoters = req.group?.includeGuests
+    ? [...(req.group?.voters || VOTERS), ...(req.group?.guestVoters || [])]
+    : (req.group?.voters || VOTERS);
+  const activeVPh = activeGroupVoters.map(() => '?').join(',');
+
   const voterList = (voters ? voters.split(',') : voter ? [voter] : []).map(v => v.trim()).filter(Boolean);
   if (voterList.length) {
     const exists = rated === 'unvoted'
@@ -72,22 +77,20 @@ router.get('/', ah(async (req, res) => {
       params.push(v);
     }
   } else if (rated === 'voted' || rated === '1') {
-    query += ' AND EXISTS (SELECT 1 FROM ratings WHERE movie_id = movies.id)';
+    query += ` AND EXISTS (SELECT 1 FROM ratings WHERE movie_id = movies.id AND voter IN (${activeVPh}))`;
+    params.push(...activeGroupVoters);
   } else if (rated === 'unvoted') {
-    query += ' AND NOT EXISTS (SELECT 1 FROM ratings WHERE movie_id = movies.id)';
+    query += ` AND NOT EXISTS (SELECT 1 FROM ratings WHERE movie_id = movies.id AND voter IN (${activeVPh}))`;
+    params.push(...activeGroupVoters);
   }
 
   if (minVoters) {
-    const vList = [...(req.group?.voters || VOTERS), ...(req.group?.guestVoters || [])];
-    const vPh = vList.map(() => '?').join(',');
-    query += ` AND (SELECT COUNT(*) FROM ratings WHERE movie_id = movies.id AND voter IN (${vPh})) >= ?`;
-    params.push(...vList, parseInt(minVoters));
+    query += ` AND (SELECT COUNT(*) FROM ratings WHERE movie_id = movies.id AND voter IN (${activeVPh})) >= ?`;
+    params.push(...activeGroupVoters, parseInt(minVoters));
   }
   if (maxVoters !== undefined && maxVoters !== '') {
-    const vList = [...(req.group?.voters || VOTERS), ...(req.group?.guestVoters || [])];
-    const vPh = vList.map(() => '?').join(',');
-    query += ` AND (SELECT COUNT(*) FROM ratings WHERE movie_id = movies.id AND voter IN (${vPh})) <= ?`;
-    params.push(...vList, parseInt(maxVoters));
+    query += ` AND (SELECT COUNT(*) FROM ratings WHERE movie_id = movies.id AND voter IN (${activeVPh})) <= ?`;
+    params.push(...activeGroupVoters, parseInt(maxVoters));
   }
 
   query += ' ORDER BY title COLLATE NOCASE ASC';

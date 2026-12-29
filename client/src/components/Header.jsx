@@ -9,6 +9,42 @@ import UserAvatar from './UserAvatar';
 import ChangeAvatarModal from './ChangeAvatarModal';
 import './Header.css';
 
+
+export const RECAP_PRESETS = {
+  // 📜 List-Themed References
+  bucket_list:    { label: 'The Bucket List',        icon: '🪣', category: 'List', desc: 'Jack Nicholson & Morgan Freeman' },
+  checking_twice: { label: 'Checking It Twice',      icon: '🎅', category: 'List', desc: 'Santa\'s Christmas list' },
+  schindler:      { label: 'The List is Life',       icon: '📜', category: 'List', desc: 'Schindler\'s List classic' },
+  naughty_nice:   { label: 'Naughty or Nice',        icon: '🎁', category: 'List', desc: 'Holiday film rankings' },
+  shortlist:      { label: 'The Shortlist',          icon: '🎯', category: 'List', desc: 'Festival & awards contenders' },
+  a_list:         { label: 'The A-List',             icon: '⭐', category: 'List', desc: 'Hollywood top tier' },
+  sight_sound:    { label: 'Sight & Sound',          icon: '📽️', category: 'List', desc: 'The decennial cinephile canon' },
+
+  // 📼 Recap & Rewind-Themed References
+  total_recall:   { label: 'Total Recall',           icon: '🧠', category: 'Recap', desc: 'Verhoeven / Schwarzenegger sci-fi' },
+  rewind:         { label: 'Be Kind, Rewind',        icon: '📼', category: 'Recap', desc: 'Michel Gondry tape store classic' },
+  wrap:           { label: "That's a Wrap!",         icon: '🎬', category: 'Recap', desc: 'Classic film production wrap' },
+  paradiso:       { label: 'Cinema Paradiso',        icon: '🎞️', category: 'Recap', desc: 'Iconic final montage of cinema' },
+  directors_cut:  { label: "The Director's Cut",     icon: '✂️', category: 'Recap', desc: 'The auteur\'s definitive retrospective' },
+  post_credits:   { label: 'Post-Credits Scene',     icon: '🍿', category: 'Recap', desc: 'The extra lookback after credits' },
+  memento:        { label: 'Memento',                icon: '📸', category: 'Recap', desc: 'Christopher Nolan\'s memory puzzle' },
+  bttf:           { label: '88 MPH',                 icon: '⚡', category: 'Recap', desc: 'Back to the Future time travel' },
+
+  // Legacy mappings for backwards compatibility
+  home_alone:     { label: 'Ya Filthy Animal',       icon: '🎁', category: 'Legacy', desc: 'Home Alone holiday classic' },
+  bell_rings:     { label: 'Every Time a Bell Rings', icon: '🔔', category: 'Legacy', desc: 'It\'s a Wonderful Life' },
+  rosebud:        { label: 'Rosebud',                icon: '🌹', category: 'Legacy', desc: 'Citizen Kane retrospective' },
+};
+
+export function getRecapLabel(recapConfig) {
+  if (!recapConfig) return { label: 'The Bucket List', icon: '🪣' };
+  if (recapConfig.preset === 'custom' && recapConfig.customLabel?.trim()) {
+    return { label: recapConfig.customLabel.trim(), icon: '📜' };
+  }
+  const found = RECAP_PRESETS[recapConfig.preset];
+  return found || { label: 'The Bucket List', icon: '🪣' };
+}
+
 const THEMES = [
   { id: 'original',       label: 'Original'                 },
   { id: 'matrix',         label: 'The Matrix'               },
@@ -201,7 +237,7 @@ function GroupDropdown({ activeGroup, groups = [], onSwitchGroup, isAdmin }) {
   );
 }
 
-function MobileUserMenu({ voter, user, onLogout, onOpenPassword, onOpenAvatar, guestVoters = [], includeGuests = false, toggleIncludeGuests, canToggleGuests = false }) {
+function MobileUserMenu({ voter, user, onLogout, onOpenPassword, onOpenAvatar, guestVoters = [], includeGuests = false, toggleIncludeGuests, canToggleGuests = false, showRecap = false, recapInfo = null, recapEnabled = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const { theme, setTheme } = useTheme();
@@ -270,6 +306,17 @@ function MobileUserMenu({ voter, user, onLogout, onOpenPassword, onOpenAvatar, g
           )}
 
           <div className="mobile-user-dropdown-actions">
+            {showRecap && recapInfo && (
+              <NavLink
+                to="/recap"
+                className="mobile-user-menu-item"
+                style={{ background: 'linear-gradient(135deg, rgba(247, 120, 186, 0.15), rgba(88, 166, 255, 0.15))', border: '1px solid rgba(188, 140, 255, 0.3)' }}
+                onClick={() => setOpen(false)}
+              >
+                <span>{recapInfo.icon}</span>
+                <span>{recapInfo.label}</span>
+              </NavLink>
+            )}
             <NavLink
               to={myFilmsUrl}
               className="mobile-user-menu-item"
@@ -517,6 +564,7 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
     isAdmin: configIsAdmin,
     isSiteAdmin,
     isGroupAdmin: configIsGroupAdmin,
+    recap,
   } = useAppConfig() || {};
 
   const isGuest = Boolean(
@@ -538,6 +586,8 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
   );
   const canToggleGuests = Boolean(ctxCanToggleGuests ?? (!isGuest && (isSiteAdminUser || isGroupAdminUser)));
   const isAdmin = isSiteAdminUser;
+  const showRecap = Boolean(recap?.enabled);
+  const recapInfo = getRecapLabel(recap);
   const location = useLocation();
   const pathname = location.pathname;
   const { isUnlocked, isOpen, toggleHal, lockHal } = useHal() || {};
@@ -841,6 +891,19 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
                       <span className="nav-item-desc">Film & Voter Matchups</span>
                     </div>
                   </NavLink>
+                  {showRecap && (
+                    <NavLink
+                      to="/recap"
+                      className={({ isActive }) => isActive ? 'nav-dropdown-item active' : 'nav-dropdown-item'}
+                      onClick={() => setStatsOpen(false)}
+                    >
+                      <span className="nav-item-icon">{recapInfo.icon}</span>
+                      <div className="nav-item-text">
+                        <span className="nav-item-title">{recapInfo.label}</span>
+                        <span className="nav-item-desc">Year-End Recap & Superlatives</span>
+                      </div>
+                    </NavLink>
+                  )}
                 </div>
               )}
             </div>
@@ -865,6 +928,16 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
             )}
             {isAdmin && (
               <GroupDropdown activeGroup={activeGroup} groups={groups} onSwitchGroup={onSwitchGroup} isAdmin={isAdmin} />
+            )}
+            {showRecap && (
+              <NavLink
+                to="/recap"
+                className={({ isActive }) => `recap-nav-btn ${isActive ? 'active' : ''}`}
+                title={`${recapInfo.label} — End of Year Recap`}
+              >
+                <span className="recap-nav-icon">{recapInfo.icon}</span>
+                <span className="recap-nav-text">{recapInfo.label}</span>
+              </NavLink>
             )}
             {isAdmin && (
               <NavLink
@@ -923,6 +996,9 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
                 includeGuests={includeGuests}
                 toggleIncludeGuests={toggleIncludeGuests}
                 canToggleGuests={canToggleGuests}
+                showRecap={showRecap}
+                recapInfo={recapInfo}
+                recapEnabled={recap?.enabled}
               />
             </div>
           </div>
@@ -1145,6 +1221,20 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
                 </div>
                 {pathname.startsWith('/compare') && <span className="hub-card-check">✓</span>}
               </NavLink>
+              {showRecap && (
+                <NavLink
+                  to="/recap"
+                  className={({ isActive }) => isActive ? 'hub-card active recap-hub-card' : 'hub-card recap-hub-card'}
+                  onClick={() => setMobileStatsOpen(false)}
+                >
+                  <div className="hub-card-icon">{recapInfo.icon}</div>
+                  <div className="hub-card-text">
+                    <div className="hub-card-title">{recapInfo.label}</div>
+                    <div className="hub-card-desc">Year-End Recap & Superlatives</div>
+                  </div>
+                  {pathname === '/recap' && <span className="hub-card-check">✓</span>}
+                </NavLink>
+              )}
 
               {isAdmin && (
                 <NavLink

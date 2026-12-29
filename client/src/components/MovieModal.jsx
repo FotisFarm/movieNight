@@ -39,7 +39,7 @@ function rankClass(r) {
 }
 
 export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankData, onMovieUpdated }) {
-  const { voters: configVoters, guestVoters = [], groupSize, sandboxMode, activeGroup, isAdmin: configIsAdmin, isSiteAdmin, isGroupAdmin: configIsGroupAdmin } = useAppConfig();
+  const { voters: configVoters, guestVoters = [], includeGuests = false, groupSize, sandboxMode, activeGroup, isAdmin: configIsAdmin, isSiteAdmin, isGroupAdmin: configIsGroupAdmin } = useAppConfig();
   const currentVoter = sessionStorage.getItem('voter');
   const isGroupAdmin = Boolean(configIsGroupAdmin || activeGroup?.members?.some(m => (m.displayName === currentVoter || m.username === currentVoter) && m.role === 'admin'));
   const isGlobalAdmin = Boolean(isSiteAdmin || sessionStorage.getItem('isAdmin') === 'true' || currentVoter === 'mnAdmin');
@@ -50,6 +50,8 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   const [movie, setMovie]     = useState(null);
 
   const displayedGuests = useMemo(() => {
+    if (!includeGuests && !isAdmin && !isGuest) return [];
+    if (!includeGuests && isGuest && !isAdmin) return currentVoter ? [currentVoter] : [];
     const set = new Set(guestVoters);
     if (movie?.ratings || movie?.top3) {
       Object.keys({ ...(movie.ratings || {}), ...(movie.top3 || {}) }).forEach(v => {
@@ -65,7 +67,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
       set.add(currentVoter);
     }
     return Array.from(set);
-  }, [guestVoters, configVoters, movie?.ratings, movie?.top3, activeGroup?.members, currentVoter, isGuest]);
+  }, [guestVoters, configVoters, movie?.ratings, movie?.top3, activeGroup?.members, currentVoter, isGuest, includeGuests, isAdmin]);
 
   const voterAvatars = useMemo(() => {
     const map = {};
@@ -272,7 +274,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
       setImdbOpen(false);
       setLoading(false);
     }).catch(() => setLoading(false));
-  }, [movieId]);
+  }, [movieId, includeGuests]);
 
   // Fetch the IMDb entry behind the current id so we can flag title/year mismatches.
   useEffect(() => {
@@ -421,7 +423,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
 
   const { fairBoosted, fairScore, voterCount } = movie;
   const tokenBoost = Math.round(
-    Object.values(top3).reduce((acc, rank) => acc + rankBonus(rank), 0) * 100
+    configVoters.map(v => top3[v]).filter(r => r != null).reduce((acc, rank) => acc + rankBonus(rank), 0) * 100
   ) / 100;
 
   return (

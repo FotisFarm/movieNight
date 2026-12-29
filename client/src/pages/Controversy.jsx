@@ -14,7 +14,7 @@ function stdDevClass(v) {
 }
 
 export default function Controversy() {
-  const { voters, activeGroup } = useAppConfig();
+  const { voters, guestVoters = [], includeGuests = false, activeGroup } = useAppConfig();
   const [allFilms, setAllFilms] = useState([]);
   const [loading, setLoading]   = useState(true);
   const [modalId, setModalId]   = useState(null);
@@ -57,7 +57,7 @@ export default function Controversy() {
     api.getMovies({ rated: '1' })
       .then(data => setAllFilms(data.filter(m => m.voterCount >= 2 && m.stdDev != null)))
       .finally(() => setLoading(false));
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, includeGuests]);
 
   function handleSaved(updated) {
     setAllFilms(fs => fs.map(f => f.id === updated.id ? { ...f, ...updated } : f));
@@ -159,6 +159,16 @@ export default function Controversy() {
                     );
                     return (
                       <span key={v} className={`controversy-pill ${scoreClass(score)}`}>
+                        <span className="controversy-voter">{v.slice(0, 3)}</span>
+                        <span className="controversy-score">{Number.isInteger(score) ? score : score.toFixed(1)}</span>
+                      </span>
+                    );
+                  })}
+                  {includeGuests && guestVoters.map(v => {
+                    const score = f.ratings?.[v];
+                    if (score == null) return null;
+                    return (
+                      <span key={v} className={`controversy-pill voter-pill-guest ${scoreClass(score)}`} title={`Guest: ${v} (${score})`}>
                         <span className="controversy-voter">{v.slice(0, 3)}</span>
                         <span className="controversy-score">{Number.isInteger(score) ? score : score.toFixed(1)}</span>
                       </span>
