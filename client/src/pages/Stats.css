@@ -11,7 +11,7 @@
 /* ── Global stats ── */
 .global-nums {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
   margin-bottom: 20px;
 }
@@ -53,28 +53,12 @@
 }
 .global-num-click:hover { border-color: var(--accent); }
 
-.global-sub-pill {
-  margin-top: 2px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px dashed rgba(206, 147, 216, 0.45);
-  background: rgba(156, 39, 176, 0.12);
-  color: #e1bee7;
-  font-size: 10px;
-  line-height: 1.3;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background .15s, border-color .15s, color .15s;
+.global-num-guest {
+  border-style: dashed;
+  border-color: rgba(206, 147, 216, 0.45);
 }
-.global-sub-pill strong {
-  font-weight: 700;
-  color: #fff;
-}
-.global-sub-pill:hover {
-  background: rgba(156, 39, 176, 0.25);
-  border-color: rgba(206, 147, 216, 0.8);
-  color: #fff;
+.global-num-guest:hover {
+  border-color: var(--accent);
 }
 
 .global-highlights {
@@ -294,6 +278,7 @@
 
 @media (max-width: 640px) {
   .global-nums       { grid-template-columns: repeat(2, 1fr); }
+  .global-nums-7 .global-num:last-child { grid-column: 1 / -1; }
   .global-highlights { grid-template-columns: repeat(2, 1fr); }
 }
 

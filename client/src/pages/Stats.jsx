@@ -347,7 +347,7 @@ export default function Stats({ voter }) {
       {/* ── Global Stats ── */}
       <section className="stats-section">
         <h2 className="stats-heading">Group Overview</h2>
-        <div className="global-nums">
+        <div className={`global-nums${showGuestSplit ? ' global-nums-7' : ''}`}>
           <div className="global-num global-num-click" onClick={() => openList('All films', () => true)}>
             <span className="global-val">{total}</span>
             <span className="global-lbl">Total films</span>
@@ -368,21 +368,17 @@ export default function Stats({ voter }) {
             )}
           >
             <span className="global-val">{allCore}</span>
-            <span className="global-lbl">{showGuestSplit ? `All ${groupSize} core` : `Seen by all ${groupSize}`}</span>
-            {showGuestSplit && (
-              <button
-                type="button"
-                className="global-sub-pill"
-                title={`Films seen by all ${activeTotalVoters} (core + guests)`}
-                onClick={e => {
-                  e.stopPropagation();
-                  openList(`Seen by all ${activeTotalVoters} (incl. guests)`, m => m.voterCount === activeTotalVoters);
-                }}
-              >
-                <strong>{allTotal}</strong> · all {activeTotalVoters}
-              </button>
-            )}
+            <span className="global-lbl">{showGuestSplit ? `Seen by all ${groupSize} core` : `Seen by all ${groupSize}`}</span>
           </div>
+          {showGuestSplit && (
+            <div
+              className="global-num global-num-click global-num-guest"
+              onClick={() => openList(`Seen by all ${activeTotalVoters} (incl. guests)`, m => m.voterCount === activeTotalVoters)}
+            >
+              <span className="global-val">{allTotal}</span>
+              <span className="global-lbl">Seen by all {activeTotalVoters}</span>
+            </div>
+          )}
           <div className="global-num global-num-click" onClick={() => openList('Movie Nights', m => m.mn)}>
             <span className="global-val">{mn}</span>
             <span className="global-lbl">Movie Nights</span>
