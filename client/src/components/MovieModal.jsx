@@ -422,6 +422,9 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   );
 
   const { fairBoosted, fairScore, voterCount } = movie;
+  const effectiveTotalVoters = includeGuests
+    ? Array.from(new Set([...configVoters, ...(guestVoters || [])])).length
+    : groupSize;
   const tokenBoost = Math.round(
     configVoters.map(v => top3[v]).filter(r => r != null).reduce((acc, rank) => acc + rankBonus(rank), 0) * 100
   ) / 100;
@@ -638,7 +641,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                 <div className="info-lbl">Letterboxd</div>
               </div>
               <div className="info-cell">
-                <div className={`info-val ${voterCountClass(voterCount, groupSize)}`}>{voterCount}/{groupSize}</div>
+                <div className={`info-val ${voterCountClass(voterCount, effectiveTotalVoters)}`}>{voterCount}/{effectiveTotalVoters}</div>
                 <div className="info-lbl">Voters</div>
               </div>
               <div className="info-cell">
