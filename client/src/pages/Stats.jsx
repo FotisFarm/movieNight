@@ -103,9 +103,10 @@ function computeStats(movies, voters) {
 
 function avg(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
 
-function computeGlobalStats(movies, totalVoters) {
+function computeGlobalStats(movies, voters, totalVoters) {
   const scored = movies.filter(m => (m.voterCount ?? 0) >= 2 && m.fairBoosted != null);
   const mn     = movies.filter(m => m.mn);
+  const seenAllCore = m => voters.length > 0 && voters.every(v => m.ratings?.[v] != null);
 
   const meanScore = scored.length ? avg(scored.map(m => m.fairBoosted)) : null;
 
@@ -165,7 +166,8 @@ function computeGlobalStats(movies, totalVoters) {
     total: movies.length,
     rated: movies.filter(m => (m.voterCount ?? 0) >= 1).length,
     scored: scored.length,
-    allFive: movies.filter(m => m.voterCount === totalVoters).length,
+    allCore: movies.filter(seenAllCore).length,
+    allTotal: movies.filter(m => m.voterCount === totalVoters).length,
     mn: mn.length,
     meanScore,
     bestFilm,
@@ -316,8 +318,9 @@ export default function Stats({ voter }) {
       : groupSize,
     [voters, guestVoters, includeGuests, groupSize]
   );
+  const showGuestSplit = includeGuests && activeTotalVoters > groupSize;
   const stats       = useMemo(() => computeStats(movies, targetVoters), [movies, targetVoters]);
-  const globalStats = useMemo(() => computeGlobalStats(movies, activeTotalVoters), [movies, activeTotalVoters]);
+  const globalStats = useMemo(() => computeGlobalStats(movies, voters, activeTotalVoters), [movies, voters, activeTotalVoters]);
 
   const rankMap = useRankMap(movies);
 
@@ -335,7 +338,7 @@ export default function Stats({ voter }) {
 
   if (loading) return <div className="spinner" style={{ margin: '60px auto' }} />;
 
-  const { total, rated, scored, allFive, mn, meanScore, bestFilm, worstFilm, mostContro, bestDirector, bestDecade } = globalStats;
+  const { total, rated, scored, allCore, allTotal, mn, meanScore, bestFilm, worstFilm, mostContro, bestDirector, bestDecade } = globalStats;
 
   return (
     <div className="stats-page">
@@ -359,10 +362,26 @@ export default function Stats({ voter }) {
           </div>
           <div
             className="global-num global-num-click"
-            onClick={() => openList(`Seen by all ${activeTotalVoters}`, m => m.voterCount === activeTotalVoters)}
+            onClick={() => openList(
+              showGuestSplit ? `Seen by all ${groupSize} core` : `Seen by all ${groupSize}`,
+              m => voters.length > 0 && voters.every(v => m.ratings?.[v] != null)
+            )}
           >
-            <span className="global-val">{allFive}</span>
-            <span className="global-lbl">Seen by all {activeTotalVoters}</span>
+            <span className="global-val">{allCore}</span>
+            <span className="global-lbl">{showGuestSplit ? `All ${groupSize} core` : `Seen by all ${groupSize}`}</span>
+            {showGuestSplit && (
+              <button
+                type="button"
+                className="global-sub-pill"
+                title={`Films seen by all ${activeTotalVoters} (core + guests)`}
+                onClick={e => {
+                  e.stopPropagation();
+                  openList(`Seen by all ${activeTotalVoters} (incl. guests)`, m => m.voterCount === activeTotalVoters);
+                }}
+              >
+                <strong>{allTotal}</strong> · all {activeTotalVoters}
+              </button>
+            )}
           </div>
           <div className="global-num global-num-click" onClick={() => openList('Movie Nights', m => m.mn)}>
             <span className="global-val">{mn}</span>

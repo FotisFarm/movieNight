@@ -53,6 +53,30 @@
 }
 .global-num-click:hover { border-color: var(--accent); }
 
+.global-sub-pill {
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed rgba(206, 147, 216, 0.45);
+  background: rgba(156, 39, 176, 0.12);
+  color: #e1bee7;
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.global-sub-pill strong {
+  font-weight: 700;
+  color: #fff;
+}
+.global-sub-pill:hover {
+  background: rgba(156, 39, 176, 0.25);
+  border-color: rgba(206, 147, 216, 0.8);
+  color: #fff;
+}
+
 .global-highlights {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
