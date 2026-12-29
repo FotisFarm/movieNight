@@ -312,7 +312,12 @@ export default function MovieCard({ movie, onClick, listView = false, scoreMode 
 
   const hasBadges = Boolean(mn || watchlist || rank_global || onWatchlistToggle || stream_gr);
   const hasOtherRatings = Boolean(originalsScore != null || (otherRatings && Object.keys(otherRatings).length > 0));
-  const hasVoterRatings = Boolean(ratings && Object.values(ratings).some(s => s != null));
+  const hasVoterRatings = Boolean(
+    ratings && (
+      voters.some(v => ratings[v] != null) ||
+      (includeGuests && Object.keys(ratings).some(v => !voters.includes(v) && ratings[v] != null))
+    )
+  );
   const hasRatingsOrLb = Boolean(hasVoterRatings || hasOtherRatings || imdb_id || letterboxd_rating != null);
 
   return (

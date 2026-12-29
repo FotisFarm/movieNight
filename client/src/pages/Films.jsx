@@ -332,7 +332,7 @@ export default function Films() {
     refreshAllMovies();
     api.getDirectors().then(setDirectors).catch(() => {});
     api.getKeywords().then(setKeywordsList).catch(() => {});
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, includeGuests]);
 
   useEffect(() => {
     if (mobileDrawerOpen) {
@@ -374,7 +374,7 @@ export default function Films() {
         minLb:      filterMinLb      || undefined,
       });
     }, 250);
-  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, fetchMovies, activeGroup?.id]);
+  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, fetchMovies, activeGroup?.id, includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 

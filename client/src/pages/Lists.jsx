@@ -142,7 +142,7 @@ function ListDetail({ listKey, voter }) {
   const [draftDesc, setDraftDesc]   = useState('');
   const [modalId, setModalId] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { sandboxMode, isAdmin: configIsAdmin, activeGroup } = useAppConfig();
+  const { sandboxMode, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const { toast, Toast } = useToast();
 
   const sensors = useSensors(
@@ -161,7 +161,7 @@ function ListDetail({ listKey, voter }) {
       })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
-  }, [listKey, activeGroup?.id]);
+  }, [listKey, activeGroup?.id, includeGuests]);
 
   if (loading) return <div className="spinner" />;
   if (error || !list) return <div className="lists-empty">{error || "List not found"}</div>;

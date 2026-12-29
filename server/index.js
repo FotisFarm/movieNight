@@ -104,6 +104,10 @@ app.post('/api/config/toggle-guests', async (req, res) => {
   const next = req.body.includeGuests !== undefined ? (req.body.includeGuests ? 1 : 0) : (group.includeGuests ? 0 : 1);
   const db = require('./db');
   await db.run('UPDATE groups SET include_guests = ? WHERE id = ?', next, group.id);
+  if (group.id === 1) {
+    const { invalidateOriginalsCache } = require('./enrich');
+    invalidateOriginalsCache();
+  }
   res.json({ ok: true, includeGuests: Boolean(next) });
 });
 

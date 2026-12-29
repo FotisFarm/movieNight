@@ -103,9 +103,12 @@ function computeStats(movies, voters) {
 
 function avg(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
 
-function computeGlobalStats(movies, groupSize) {
+function computeGlobalStats(movies, groupSize, includeGuests = false, hasGuests = false) {
   const scored = movies.filter(m => (m.voterCount ?? 0) >= 2 && m.fairBoosted != null);
   const mn     = movies.filter(m => m.mn);
+  const seenByAllFn = (includeGuests && hasGuests)
+    ? m => (m.voterCount ?? 0) >= groupSize
+    : m => m.voterCount === groupSize;
 
   const meanScore = scored.length ? avg(scored.map(m => m.fairBoosted)) : null;
 
@@ -165,7 +168,7 @@ function computeGlobalStats(movies, groupSize) {
     total: movies.length,
     rated: movies.filter(m => (m.voterCount ?? 0) >= 1).length,
     scored: scored.length,
-    allFive: movies.filter(m => m.voterCount === groupSize).length,
+    allFive: movies.filter(seenByAllFn).length,
     mn: mn.length,
     meanScore,
     bestFilm,
@@ -251,7 +254,7 @@ export default function Stats({ voter }) {
   useEffect(() => {
     setLoading(true);
     api.getMovies({}).then(setMovies).finally(() => setLoading(false));
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, includeGuests]);
 
   useEffect(() => {
     function onKey(e) {
@@ -310,8 +313,9 @@ export default function Stats({ voter }) {
     return isSelfGuest ? Array.from(new Set([...voters, voter])) : voters;
   }, [voters, guestVoters, includeGuests, movies, voter]);
 
+  const hasGuests   = (guestVoters || []).length > 0;
   const stats       = useMemo(() => computeStats(movies, targetVoters), [movies, targetVoters]);
-  const globalStats = useMemo(() => computeGlobalStats(movies, groupSize), [movies, groupSize]);
+  const globalStats = useMemo(() => computeGlobalStats(movies, groupSize, includeGuests, hasGuests), [movies, groupSize, includeGuests, hasGuests]);
 
   const rankMap = useRankMap(movies);
 
@@ -351,9 +355,15 @@ export default function Stats({ voter }) {
             <span className="global-val">{scored}</span>
             <span className="global-lbl">Scored (≥2 voters)</span>
           </div>
-          <div className="global-num global-num-click" onClick={() => openList(`Seen by all ${groupSize}`, m => m.voterCount === groupSize)}>
+          <div
+            className="global-num global-num-click"
+            onClick={() => openList(
+              includeGuests && hasGuests ? `Seen by ${groupSize}+` : `Seen by all ${groupSize}`,
+              m => (includeGuests && hasGuests ? (m.voterCount ?? 0) >= groupSize : m.voterCount === groupSize)
+            )}
+          >
             <span className="global-val">{allFive}</span>
-            <span className="global-lbl">Seen by all {groupSize}</span>
+            <span className="global-lbl">{includeGuests && hasGuests ? `Seen by ${groupSize}+` : `Seen by all ${groupSize}`}</span>
           </div>
           <div className="global-num global-num-click" onClick={() => openList('Movie Nights', m => m.mn)}>
             <span className="global-val">{mn}</span>

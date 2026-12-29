@@ -4,9 +4,11 @@ import MovieCard from './MovieCard';
 import MovieModal from './MovieModal';
 import { fmt, scoreClass } from '../utils';
 import { useRankMap } from '../hooks/useRankMap';
+import { useAppConfig } from '../AppConfigContext';
 import './DirectorYearModal.css';
 
 export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted', mnOnly = false, voter = null, onClose }) {
+  const { includeGuests } = useAppConfig();
   const [films, setFilms]       = useState([]);
   const [loading, setLoading]   = useState(true);
   const [movieId, setMovieId]   = useState(null);
@@ -14,7 +16,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
 
   useEffect(() => {
     api.getMovies({}).then(setAllMovies);
-  }, []);
+  }, [includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 
@@ -33,7 +35,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
         setFilms(sorted);
       })
       .finally(() => setLoading(false));
-  }, [type, value, scoreKey, mnOnly, voter]);
+  }, [type, value, scoreKey, mnOnly, voter, includeGuests]);
 
   useEffect(() => {
     function onKey(e) {

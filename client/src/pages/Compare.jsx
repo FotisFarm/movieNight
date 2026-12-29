@@ -69,7 +69,8 @@ const AGG = [
 ];
 
 export default function Compare() {
-  const { voters: VOTERS, activeGroup } = useAppConfig();
+  const { voters: coreVoters, guestVoters = [], includeGuests = false, activeGroup } = useAppConfig();
+  const VOTERS = useMemo(() => (includeGuests ? [...coreVoters, ...guestVoters] : coreVoters), [coreVoters, guestVoters, includeGuests]);
   const [movies, setMovies]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode]       = useState('movies'); // 'movies' | 'voters'
@@ -125,7 +126,7 @@ export default function Compare() {
   useEffect(() => {
     setLoading(true);
     api.getMovies({}).then(setMovies).finally(() => setLoading(false));
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, includeGuests]);
 
   function handleSaved(updated) {
     setMovies(ms => ms.map(m => m.id === updated.id ? { ...m, ...updated } : m));
@@ -145,7 +146,7 @@ export default function Compare() {
       if (r.a > r.b) aWins++; else if (r.b > r.a) bWins++; else ties++;
     }
     return { rows, aWins, bWins, ties };
-  }, [filmA, filmB]);
+  }, [filmA, filmB, VOTERS]);
 
   const voterCmp = useMemo(() => {
     if (vA === vB) return null;

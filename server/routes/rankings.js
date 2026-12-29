@@ -8,25 +8,26 @@ const router = express.Router();
 
 async function getAllEnriched(mnOnly = false, group = null) {
   const voters = (group?.voters && group.voters.length > 0) ? group.voters : VOTERS;
-  const guestVoters = group?.guestVoters || [];
+  const guestVoters = group?.includeGuests ? (group?.guestVoters || []) : [];
   const allVoters = [...voters, ...guestVoters];
   const groupSize = group?.groupSize || voters.length || GROUP_SIZE;
   const minVoters = Math.min(2, voters.length);
   const groupId = group?.id || 1;
   const vPh = allVoters.map(() => '?').join(',');
+  const corePh = voters.map(() => '?').join(',');
 
   let movies = await db.all(
     `SELECT m.*,
       (SELECT COUNT(*) FROM ratings r WHERE r.movie_id = m.id AND r.voter IN (${vPh})) as voter_count,
       (SELECT SUM(r.score) FROM ratings r WHERE r.movie_id = m.id AND r.voter IN (${vPh})) as score_sum,
-      (SELECT COUNT(*) FROM top3 t WHERE t.movie_id = m.id AND t.voter IN (${vPh})) as top3_count,
+      (SELECT COUNT(*) FROM top3 t WHERE t.movie_id = m.id AND t.voter IN (${corePh})) as top3_count,
       (SELECT GROUP_CONCAT(r.voter, '|') FROM ratings r WHERE r.movie_id = m.id AND r.voter IN (${vPh})) as voter_names,
-      (SELECT GROUP_CONCAT(t.voter || ':' || t.rank, '|') FROM top3 t WHERE t.movie_id = m.id AND t.voter IN (${vPh})) as top3_entries,
+      (SELECT GROUP_CONCAT(t.voter || ':' || t.rank, '|') FROM top3 t WHERE t.movie_id = m.id AND t.voter IN (${corePh})) as top3_entries,
       COALESCE((SELECT gms.mn FROM group_movie_status gms WHERE gms.group_id = ? AND gms.movie_id = m.id), 0) as group_mn
      FROM movies m
      WHERE voter_count >= ? ${mnOnly ? 'AND group_mn = 1' : ''}
     `,
-    ...allVoters, ...allVoters, ...allVoters, ...allVoters, ...allVoters, groupId, minVoters
+    ...allVoters, ...allVoters, ...voters, ...allVoters, ...voters, groupId, minVoters
   );
 
   return movies.map(m => {

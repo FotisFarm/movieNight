@@ -6,7 +6,7 @@ import { RECAP_PRESETS, getRecapLabel } from '../components/Header';
 import './Recap.css';
 
 export default function Recap({ voter, user }) {
-  const { activeGroup, recap } = useAppConfig() || {};
+  const { activeGroup, recap, includeGuests } = useAppConfig() || {};
   const [mode, setMode] = useState('story'); // 'story' | 'dossier'
   const [scope, setScope] = useState('mn'); // 'mn' | 'all'
   const [year, setYear] = useState(recap?.year || '2026');
@@ -41,7 +41,7 @@ export default function Recap({ voter, user }) {
     } finally {
       setLoading(false);
     }
-  }, [year, scope, activeGroup?.id]);
+  }, [year, scope, activeGroup?.id, includeGuests]);
 
   useEffect(() => {
     loadRecap();
