@@ -21,6 +21,16 @@ on:
         type: boolean
         required: false
         default: false
+      runner:
+        description: 'GitHub Actions runner label'
+        type: choice
+        required: false
+        default: 'ubuntu-24.04-arm'
+        options:
+          - ubuntu-24.04-arm
+          - ubuntu-22.04
+          - ubuntu-latest
+          - macos-latest
 
 concurrency:
   group: deploy-prod
@@ -28,7 +38,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04-arm' }}
     steps:
       - name: Setup SSH
         env:
