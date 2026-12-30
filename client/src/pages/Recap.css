@@ -435,6 +435,36 @@
   color: var(--text3);
 }
 
+.recap-slide-stat-btn {
+  pointer-events: auto;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 6px 18px 8px;
+  margin: 4px auto 0;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.recap-slide-stat-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(188, 140, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.recap-slide-stat-btn:hover .recap-slide-stat-label {
+  color: #fff;
+}
+
+.recap-slide-stat-btn:hover .recap-open-hint {
+  opacity: 1;
+  color: var(--gold);
+}
+
 .recap-slide-pills {
   display: flex;
   flex-wrap: wrap;

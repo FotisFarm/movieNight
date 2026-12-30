@@ -26,7 +26,7 @@ export default function Recap({ voter, user }) {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Interactive Movie & Director Modals
+  // Interactive Movie & Director/Collection Modals
   const [modalMovieId, setModalMovieId] = useState(null);
   const [modalDirector, setModalDirector] = useState(null);
 
@@ -41,7 +41,14 @@ export default function Recap({ voter, user }) {
     if (e) e.stopPropagation();
     if (!name || name === 'Unknown') return;
     setIsPaused(true);
-    setModalDirector({ name, movieIds });
+    setModalDirector({ type: 'director', name, movieIds });
+  }, []);
+
+  const openRecapFilmsModal = useCallback((title, movieIds = null, e = null) => {
+    if (e) e.stopPropagation();
+    if (!Array.isArray(movieIds) || movieIds.length === 0) return;
+    setIsPaused(true);
+    setModalDirector({ type: 'recap', name: title, movieIds });
   }, []);
 
   const recapInfo = getRecapLabel(recap);
@@ -82,6 +89,7 @@ export default function Recap({ voter, user }) {
     const slides = [];
 
     // 1. Welcome Intro
+    const recapListTitle = `${data.year === 'all' ? 'All-Time' : data.year} ${scope === 'mn' ? 'Movie Nights' : 'Rated Films'}`;
     slides.push({
       id: 'welcome',
       tagline: 'Year in Review',
@@ -92,6 +100,8 @@ export default function Recap({ voter, user }) {
       sub: data.timeframeNote || (data.year === 'all' ? (scope === 'mn' ? 'All-Time Movie Nights' : 'All-Time Rated Films') : `The Story of ${data.year}`),
       statNum: String(gs.totalFilms),
       statLabel: `${scope === 'mn' ? 'Movie Nights' : 'Total Rated Films'}`,
+      recapListTitle,
+      recapMovieIds: gs.scopedMovieIds || null,
       bottomPill: `${gs.totalScreenHours} Screen Hours · Group Avg ${gs.groupMeanScore}`,
     });
 
@@ -605,11 +615,31 @@ export default function Recap({ voter, user }) {
                         <div className="recap-slide-sub">{slide.sub}</div>
                       )}
 
-                      {slide.statNum && (
-                        <div className="recap-slide-stat-num">{slide.statNum}</div>
-                      )}
-                      {slide.statLabel && (
-                        <div className="recap-slide-stat-label">{slide.statLabel}</div>
+                      {slide.recapMovieIds?.length > 0 ? (
+                        <button
+                          type="button"
+                          className="recap-slide-stat-btn"
+                          onClick={e => openRecapFilmsModal(slide.recapListTitle, slide.recapMovieIds, e)}
+                          title={`View all ${slide.recapMovieIds.length} films`}
+                        >
+                          {slide.statNum && (
+                            <div className="recap-slide-stat-num">{slide.statNum}</div>
+                          )}
+                          {slide.statLabel && (
+                            <div className="recap-slide-stat-label">
+                              {slide.statLabel} <span className="recap-open-hint">↗</span>
+                            </div>
+                          )}
+                        </button>
+                      ) : (
+                        <>
+                          {slide.statNum && (
+                            <div className="recap-slide-stat-num">{slide.statNum}</div>
+                          )}
+                          {slide.statLabel && (
+                            <div className="recap-slide-stat-label">{slide.statLabel}</div>
+                          )}
+                        </>
                       )}
 
                       {slide.pills && slide.pills.length > 0 && (
@@ -730,10 +760,17 @@ export default function Recap({ voter, user }) {
 
           {/* Big 4 Metrics Grid */}
           <div className="recap-metrics-grid">
-            <div className="recap-metric-card">
+            <div
+              className={`recap-metric-card ${data.groupStats.scopedMovieIds?.length ? 'recap-clickable-card' : ''}`}
+              role={data.groupStats.scopedMovieIds?.length ? 'button' : undefined}
+              tabIndex={data.groupStats.scopedMovieIds?.length ? 0 : undefined}
+              onClick={data.groupStats.scopedMovieIds?.length ? () => openRecapFilmsModal(`${data.year === 'all' ? 'All-Time' : data.year} ${scope === 'mn' ? 'Movie Nights' : 'Rated Films'}`, data.groupStats.scopedMovieIds) : undefined}
+              onKeyDown={data.groupStats.scopedMovieIds?.length ? e => (e.key === 'Enter' || e.key === ' ') && openRecapFilmsModal(`${data.year === 'all' ? 'All-Time' : data.year} ${scope === 'mn' ? 'Movie Nights' : 'Rated Films'}`, data.groupStats.scopedMovieIds) : undefined}
+              title={data.groupStats.scopedMovieIds?.length ? `View all ${data.groupStats.totalFilms} films` : undefined}
+            >
               <div className="recap-metric-title">🍿 {scope === 'mn' ? 'Movie Nights' : 'Films Rated'}</div>
               <div className="recap-metric-value">{data.groupStats.totalFilms}</div>
-              <div className="recap-metric-sub">{scope === 'mn' ? 'Official Movie Nights' : 'Total Rated Films'}</div>
+              <div className="recap-metric-sub">{scope === 'mn' ? 'Official Movie Nights ↗' : 'Total Rated Films ↗'}</div>
             </div>
             <div className="recap-metric-card">
               <div className="recap-metric-title">⏱️ Hours Watched</div>
@@ -1109,10 +1146,10 @@ export default function Recap({ voter, user }) {
         />
       )}
 
-      {/* DIRECTOR FILMS MODAL */}
+      {/* DIRECTOR / RECAP FILMS MODAL */}
       {modalDirector && (
         <DirectorYearModal
-          type="director"
+          type={modalDirector.type || 'director'}
           value={modalDirector.name}
           mnOnly={scope === 'mn'}
           minVoters={1}

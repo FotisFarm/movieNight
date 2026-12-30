@@ -172,7 +172,7 @@ router.get('/', async (req, res) => {
       ]);
 
       if (year === '2026') {
-        timeframeNote = '2026 Movie Nights & newly scored films (2+ voters, Jul–Dec 2026)';
+        timeframeNote = '2026 Movie Nights & newly scored films (2+ voters)';
       }
 
       const currentCountByMovie = new Map();

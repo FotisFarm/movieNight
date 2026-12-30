@@ -25,6 +25,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
       type === 'director' ? { director: value }
       : type === 'decade' ? { yearMin: value, yearMax: value + 9 }
       : type === 'keyword' ? { keyword: value }
+      : type === 'recap' ? {}
       : { year: value };
     if (mnOnly) param.mn = '1';
     const allowedIds = Array.isArray(movieIds) ? new Set(movieIds) : null;
@@ -85,7 +86,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
           <div className="modal-header-text">
             <div className="modal-title">{type === 'decade' ? `${value}s` : type === 'keyword' ? `🏷️ ${value}` : value}</div>
             <div className="modal-sub">
-              {type === 'director' ? 'Director' : type === 'decade' ? 'Decade' : type === 'keyword' ? 'Theme' : 'Year'}
+              {type === 'director' ? 'Director' : type === 'decade' ? 'Decade' : type === 'keyword' ? 'Theme' : type === 'recap' ? 'Recap' : 'Year'}
               {periodLabel ? ` · ${periodLabel}` : ''}
               {mnOnly ? ' · MN only' : ''}
               {' · '}
