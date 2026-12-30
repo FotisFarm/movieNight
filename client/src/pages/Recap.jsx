@@ -293,7 +293,8 @@ export default function Recap({ voter, user }) {
   const generateTextSummary = () => {
     if (!data) return '';
     const gs = data.groupStats;
-    let text = `🎬 **${data.group.name} — ${data.year} Wrapped** 🍿\n\n`;
+    const yearLabel = data.year === 'all' ? 'All-Time' : data.year;
+    let text = `🎬 **${data.group.name} — ${yearLabel} Wrapped** 🍿\n\n`;
     text += `📽️ Screenings: ${gs.totalFilms} films (${gs.totalScreenHours} hours)\n`;
     text += `⭐ Group Average Score: ${gs.groupMeanScore}/10\n\n`;
     if (gs.filmOfTheYear) {
@@ -319,11 +320,27 @@ export default function Recap({ voter, user }) {
   const handleCopySummary = async () => {
     const text = generateTextSummary();
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        // Fallback for non-HTTPS origins (e.g. plain HTTP prod IP)
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (!ok) throw new Error('execCommand copy failed');
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch (_) {
-      alert('Could not copy to clipboard.');
+      window.prompt('Copy your Wrapped summary:', text);
     }
   };
 
