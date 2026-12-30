@@ -67,7 +67,7 @@ export default function Recap({ voter, user }) {
       pill: '🎬 The Journey',
       icon: '🍿',
       title: data.group.name,
-      sub: `${data.year === 'all' ? 'All-Time Screenings' : `The Story of ${data.year}`}`,
+      sub: data.timeframeNote || (data.year === 'all' ? 'All-Time Screenings' : `The Story of ${data.year}`),
       statNum: String(gs.totalFilms),
       statLabel: `${scope === 'mn' ? 'Movie Night Screenings' : 'Total Rated Films'}`,
       bottomPill: `${gs.totalScreenHours} Screen Hours · Group Avg ${gs.groupMeanScore}`,
@@ -84,7 +84,7 @@ export default function Recap({ voter, user }) {
         title: `${gs.filmOfTheYear.title} (${gs.filmOfTheYear.year || ''})`,
         sub: `Directed by ${gs.filmOfTheYear.director || 'Unknown'}`,
         statNum: String(gs.filmOfTheYear.meanScore),
-        statLabel: `Highest Consensus Score (${gs.filmOfTheYear.count} votes)`,
+        statLabel: `Highest Consensus Score (${gs.filmOfTheYear.voterCount ?? gs.filmOfTheYear.count} votes)`,
         backdropUrl: gs.filmOfTheYear.backdropUrl || gs.filmOfTheYear.posterUrl,
       });
     }
@@ -135,7 +135,7 @@ export default function Recap({ voter, user }) {
         title: `${gs.hiddenGem.title} (${gs.hiddenGem.year || ''})`,
         sub: 'Club rated much higher than Letterboxd',
         statNum: `+${gs.hiddenGem.diff ?? gs.hiddenGem.delta}`,
-        statLabel: `Club ${gs.hiddenGem.meanScore} vs Letterboxd ${gs.hiddenGem.letterboxdRating}`,
+        statLabel: `Club ${gs.hiddenGem.meanScore} vs Letterboxd ${gs.hiddenGem.letterboxd10 ?? ((gs.hiddenGem.letterboxdRating ?? gs.hiddenGem.letterboxd_rating) * 2).toFixed(1)} (${gs.hiddenGem.letterboxdRating ?? gs.hiddenGem.letterboxd_rating}★)`,
         backdropUrl: gs.hiddenGem.backdropUrl || gs.hiddenGem.posterUrl,
       });
     }
@@ -151,7 +151,7 @@ export default function Recap({ voter, user }) {
         title: `${gs.overratedFlop.title} (${gs.overratedFlop.year || ''})`,
         sub: 'Letterboxd loved it, our club did not',
         statNum: `${gs.overratedFlop.diff ?? gs.overratedFlop.delta}`,
-        statLabel: `Club ${gs.overratedFlop.meanScore} vs Letterboxd ${gs.overratedFlop.letterboxdRating}`,
+        statLabel: `Club ${gs.overratedFlop.meanScore} vs Letterboxd ${gs.overratedFlop.letterboxd10 ?? ((gs.overratedFlop.letterboxdRating ?? gs.overratedFlop.letterboxd_rating) * 2).toFixed(1)} (${gs.overratedFlop.letterboxdRating ?? gs.overratedFlop.letterboxd_rating}★)`,
         backdropUrl: gs.overratedFlop.backdropUrl || gs.overratedFlop.posterUrl,
       });
     }
@@ -182,7 +182,7 @@ export default function Recap({ voter, user }) {
         pill: '🎬 Filmmaker',
         icon: '🎥',
         title: topDir.name,
-        sub: `${topDir.count} Screenings in ${data.year}`,
+        sub: `${topDir.count} ${scope === 'mn' ? 'Screenings' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
         statNum: String(topDir.avgScore),
         statLabel: `Average Room Score over ${topDir.count} films`,
       });
@@ -595,7 +595,12 @@ export default function Recap({ voter, user }) {
             <div className="recap-hero-left">
               <h1>{data.group.name} · {data.year === 'all' ? 'All-Time' : data.year}</h1>
               <p className="recap-hero-desc">
-                Annual cinematic retrospective covering {data.groupStats.totalFilms} films, {data.groupStats.totalScreenHours} hours of screenings, and {data.voters.length} club voters.
+                {data.year === 'all' ? 'All-time' : `${data.year}`} cinematic retrospective covering {data.groupStats.totalFilms} films, {data.groupStats.totalScreenHours} hours of screenings, and {data.voters.length} club voters.
+                {data.timeframeNote && (
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: 'var(--text3)' }}>
+                    📅 {data.timeframeNote}
+                  </span>
+                )}
               </p>
             </div>
             <div className="recap-hero-actions">
@@ -693,7 +698,9 @@ export default function Recap({ voter, user }) {
                 <div className="recap-super-card">
                   <div className="recap-super-tag blue">💎 Hidden Gem vs Letterboxd</div>
                   <div className="recap-super-title">{data.groupStats.hiddenGem.title}</div>
-                  <div className="recap-super-meta">Club: {data.groupStats.hiddenGem.meanScore} · Letterboxd: {data.groupStats.hiddenGem.letterboxdRating}</div>
+                  <div className="recap-super-meta">
+                    Club: {data.groupStats.hiddenGem.meanScore} · Letterboxd: {data.groupStats.hiddenGem.letterboxd10 ?? ((data.groupStats.hiddenGem.letterboxdRating ?? data.groupStats.hiddenGem.letterboxd_rating) * 2).toFixed(1)} ({data.groupStats.hiddenGem.letterboxdRating ?? data.groupStats.hiddenGem.letterboxd_rating}★)
+                  </div>
                   <div className="recap-super-stat-row">
                     <span style={{ color: 'var(--text3)' }}>Difference</span>
                     <strong style={{ color: '#58a6ff' }}>+{data.groupStats.hiddenGem.diff ?? data.groupStats.hiddenGem.delta}</strong>
@@ -706,7 +713,9 @@ export default function Recap({ voter, user }) {
                 <div className="recap-super-card">
                   <div className="recap-super-tag purple">📉 Overrated on Letterboxd</div>
                   <div className="recap-super-title">{data.groupStats.overratedFlop.title}</div>
-                  <div className="recap-super-meta">Club: {data.groupStats.overratedFlop.meanScore} · Letterboxd: {data.groupStats.overratedFlop.letterboxdRating}</div>
+                  <div className="recap-super-meta">
+                    Club: {data.groupStats.overratedFlop.meanScore} · Letterboxd: {data.groupStats.overratedFlop.letterboxd10 ?? ((data.groupStats.overratedFlop.letterboxdRating ?? data.groupStats.overratedFlop.letterboxd_rating) * 2).toFixed(1)} ({data.groupStats.overratedFlop.letterboxdRating ?? data.groupStats.overratedFlop.letterboxd_rating}★)
+                  </div>
                   <div className="recap-super-stat-row">
                     <span style={{ color: 'var(--text3)' }}>Difference</span>
                     <strong style={{ color: '#bc8cff' }}>{data.groupStats.overratedFlop.diff ?? data.groupStats.overratedFlop.delta}</strong>
@@ -767,7 +776,7 @@ export default function Recap({ voter, user }) {
 
                     <div className="recap-voter-stats-table">
                       <div className="recap-voter-stat-line">
-                        <span className="recap-voter-stat-muted">Films Rated ({data.year})</span>
+                        <span className="recap-voter-stat-muted">Films Rated ({data.year === 'all' ? 'All-Time' : data.year})</span>
                         <span className="recap-voter-stat-val">{v.count}</span>
                       </div>
                       <div className="recap-voter-stat-line">
@@ -792,6 +801,18 @@ export default function Recap({ voter, user }) {
                           <span className="recap-voter-stat-val" style={{ fontSize: 12, color: 'var(--gold)' }}>
                             {v.hotTake.title} ({v.hotTake.myScore ?? v.hotTake.voterScore} vs {v.hotTake.groupAvg ?? v.hotTake.meanScore})
                           </span>
+                        </div>
+                      )}
+                      {v.top10Additions && v.top10Additions.length > 0 && (
+                        <div style={{ marginTop: 4, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                          <span className="recap-voter-stat-muted" style={{ fontSize: 11, display: 'block', marginBottom: 4 }}>Top 10 Picks:</span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {v.top10Additions.slice(0, 6).map((t, idx) => (
+                              <span key={idx} style={{ fontSize: 11, background: 'var(--surface3)', padding: '2px 7px', borderRadius: 6, color: 'var(--text2)' }}>
+                                #{t.rank} {t.title}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>

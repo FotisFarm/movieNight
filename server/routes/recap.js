@@ -38,8 +38,11 @@ function formatMovieStat(m) {
     posterUrl,
     backdropUrl,
     letterboxd_rating: round(m.letterboxd_rating, 2),
+    letterboxdRating: round(m.letterboxd_rating, 2),
+    letterboxd10: m.letterboxd_rating != null ? round(Number(m.letterboxd_rating) * 2, 1) : null,
     imdb_rating: round(m.imdb_rating, 1),
     voterCount: m.voterCount,
+    count: m.voterCount,
     meanScore: round(m.meanScore, 1),
     stdDev: round(m.stdDev, 2),
     diff: delta,
@@ -107,14 +110,14 @@ router.get('/', async (req, res) => {
     const avatarMap = new Map(members.map(m => [m.displayName, m.avatarUrl]));
 
     // 3. Resolve films and ratings within target year and group voters
-    let relevantMovieIds = new Set();
     let ratingsRows = [];
     let top10Rows = [];
+    let timeframeNote = null;
 
     const voterPlaceholders = groupVoters.map(() => '?').join(',');
 
     if (year === 'all') {
-      // All time
+      // All time (includes pre-app imported history)
       ratingsRows = await db.all(`
         SELECT movie_id, voter, score FROM ratings
         WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
@@ -124,48 +127,84 @@ router.get('/', async (req, res) => {
         SELECT movie_id, voter, rank FROM top3
         WHERE voter IN (${voterPlaceholders}) AND rank IS NOT NULL
       `, ...groupVoters);
-
-      for (const r of ratingsRows) relevantMovieIds.add(r.movie_id);
     } else {
-      // Specific year: inspect rating_history for touch events in that year
+      // Specific year: strictly use (movie_id, voter) ratings logged in that year,
+      // excluding the June 2026 pre-app spreadsheet bulk-import backfill so pre-app
+      // years don't inflate 2026 (they remain included under "All-Time").
       const historyRows = await db.all(`
-        SELECT movie_id, voter, kind, score, rank, changed_at
+        SELECT movie_id, voter, kind, score, rank, source, changed_at
         FROM rating_history
-        WHERE strftime('%Y', changed_at) = ? AND voter IN (${voterPlaceholders})
+        WHERE strftime('%Y', changed_at) = ?
+          AND voter IN (${voterPlaceholders})
+          AND NOT (source = 'backfill' AND changed_at < '2026-07-01')
+        ORDER BY changed_at ASC, id ASC
       `, year, ...groupVoters);
 
+      if (year === '2026') {
+        timeframeNote = 'Post-launch 2026 activity (Jul–Dec 2026, excluding pre-app bulk import)';
+      }
+
+      const touchedScorePairs = new Set();
       for (const h of historyRows) {
         if (h.kind === 'score' && h.score != null) {
-          relevantMovieIds.add(h.movie_id);
+          touchedScorePairs.add(`${h.movie_id}|${h.voter}`);
         } else if (h.kind === 'top10' && h.rank != null) {
-          relevantMovieIds.add(h.movie_id);
           top10Rows.push({ movie_id: h.movie_id, voter: h.voter, rank: h.rank });
         }
       }
 
-      // If history is sparse, also check current ratings for movies where mn is set
-      const currentRatings = await db.all(`
-        SELECT movie_id, voter, score FROM ratings
-        WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
-      `, ...groupVoters);
-
-      if (historyRows.length > 0) {
-        // Use current ratings for films touched in that year
-        ratingsRows = currentRatings.filter(r => relevantMovieIds.has(r.movie_id));
-      } else {
-        // Fallback: if no history exists for that year, use current ratings for MN films
-        ratingsRows = currentRatings;
-        for (const r of ratingsRows) relevantMovieIds.add(r.movie_id);
+      if (touchedScorePairs.size > 0) {
+        const currentRatings = await db.all(`
+          SELECT movie_id, voter, score FROM ratings
+          WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
+        `, ...groupVoters);
+        ratingsRows = currentRatings.filter(r => touchedScorePairs.has(`${r.movie_id}|${r.voter}`));
       }
     }
 
     // Filter by scope
-    let scopedRatings = ratingsRows.filter(r => {
+    const scopedRatings = ratingsRows.filter(r => {
       const m = movieMap.get(r.movie_id);
       if (!m) return false;
       if (scope === 'mn') return m.group_mn > 0;
       return true;
     });
+
+    const scopedTop10Rows = top10Rows.filter(t => {
+      const m = movieMap.get(t.movie_id);
+      if (!m) return false;
+      if (scope === 'mn') return m.group_mn > 0;
+      return true;
+    });
+
+    // Available years in history (excluding pre-app bulk-import backfill)
+    let availableYears = ['2026', 'all'];
+    try {
+      const yrRows = await db.all(`
+        SELECT DISTINCT strftime('%Y', changed_at) as yr
+        FROM rating_history
+        WHERE changed_at IS NOT NULL
+          AND NOT (source = 'backfill' AND changed_at < '2026-07-01')
+        ORDER BY yr DESC
+      `);
+      const yrs = yrRows.map(r => r.yr).filter(Boolean);
+      if (yrs.length > 0) {
+        availableYears = [...new Set([...yrs, 'all'])];
+      }
+    } catch (_) {}
+
+    if (scopedRatings.length === 0) {
+      return res.json({
+        group: { id: group.id, name: group.name, slug: group.slug },
+        year,
+        scope,
+        availableYears,
+        timeframeNote,
+        recapEnabled,
+        isSiteAdmin,
+        empty: true,
+      });
+    }
 
     // Compute stats per movie
     const movieStats = [];
@@ -208,19 +247,19 @@ router.get('/', async (req, res) => {
     }
 
     // Sort by voters to find qualified films
-    const minRequiredVoters = Math.min(2, Math.max(1, groupVoters.length >= 4 ? 3 : 2));
+    const minRequiredVoters = Math.min(2, Math.max(1, groupVoters.length));
     const qualifiedMovies = movieStats.filter(m => m.voterCount >= minRequiredVoters);
 
     // 1. Film of the Year
     const byScore = [...qualifiedMovies].sort((a, b) => b.meanScore - a.meanScore || b.voterCount - a.voterCount);
     const rawFilmOfTheYear = byScore[0] || movieStats[0] || null;
 
-    // 2. Civil War (highest stdDev)
-    const byStdDev = [...qualifiedMovies].sort((a, b) => b.stdDev - a.stdDev);
+    // 2. Civil War (highest stdDev, tiebreak by more voters)
+    const byStdDev = [...qualifiedMovies].sort((a, b) => b.stdDev - a.stdDev || b.voterCount - a.voterCount);
     const rawCivilWar = byStdDev[0] || null;
 
-    // 3. Unanimous Peace (lowest stdDev)
-    const byPeace = [...qualifiedMovies].sort((a, b) => a.stdDev - b.stdDev);
+    // 3. Unanimous Peace (lowest stdDev, tiebreak by more voters then higher score)
+    const byPeace = [...qualifiedMovies].sort((a, b) => a.stdDev - b.stdDev || b.voterCount - a.voterCount || b.meanScore - a.meanScore);
     const rawUnanimousPeace = byPeace[0] || null;
 
     // 4. Hidden Gem & Flop vs Letterboxd
@@ -337,7 +376,7 @@ router.get('/', async (req, res) => {
 
       // Deduplicate Top 10 additions in this timeframe
       const top10ByMovie = new Map();
-      for (const t of top10Rows.filter(t => t.voter === v)) {
+      for (const t of scopedTop10Rows.filter(t => t.voter === v)) {
         top10ByMovie.set(t.movie_id, t.rank);
       }
       const vTop10 = [...top10ByMovie.entries()].map(([mId, rank]) => {
@@ -407,16 +446,6 @@ router.get('/', async (req, res) => {
       .sort((a, b) => b.count - a.count || b.avgScore - a.avgScore)
       .slice(0, 5);
 
-    // Available years in history
-    let availableYears = ['2026', 'all'];
-    try {
-      const yrRows = await db.all("SELECT DISTINCT strftime('%Y', changed_at) as yr FROM rating_history WHERE changed_at IS NOT NULL ORDER BY yr DESC");
-      const yrs = yrRows.map(r => r.yr).filter(Boolean);
-      if (yrs.length > 0) {
-        availableYears = [...new Set([...yrs, 'all'])];
-      }
-    } catch (_) {}
-
     res.json({
       group: {
         id: group.id,
@@ -426,6 +455,7 @@ router.get('/', async (req, res) => {
       year,
       scope,
       availableYears,
+      timeframeNote,
       recapEnabled,
       isSiteAdmin,
       groupStats: {
