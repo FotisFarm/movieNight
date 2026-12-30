@@ -67,9 +67,9 @@ export default function Recap({ voter, user }) {
       pill: '🎬 The Journey',
       icon: '🍿',
       title: data.group.name,
-      sub: data.timeframeNote || (data.year === 'all' ? 'All-Time Screenings' : `The Story of ${data.year}`),
+      sub: data.timeframeNote || (data.year === 'all' ? (scope === 'mn' ? 'All-Time Movie Nights' : 'All-Time Rated Films') : `The Story of ${data.year}`),
       statNum: String(gs.totalFilms),
-      statLabel: `${scope === 'mn' ? 'Movie Night Screenings' : 'Total Rated Films'}`,
+      statLabel: `${scope === 'mn' ? 'Movie Nights' : 'Total Rated Films'}`,
       bottomPill: `${gs.totalScreenHours} Screen Hours · Group Avg ${gs.groupMeanScore}`,
     });
 
@@ -182,7 +182,7 @@ export default function Recap({ voter, user }) {
         pill: '🎬 Filmmaker',
         icon: '🎥',
         title: topDir.name,
-        sub: `${topDir.count} ${scope === 'mn' ? 'Screenings' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
+        sub: `${topDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
         statNum: String(topDir.avgScore),
         statLabel: `Average Room Score over ${topDir.count} films`,
       });
@@ -295,7 +295,7 @@ export default function Recap({ voter, user }) {
     const gs = data.groupStats;
     const yearLabel = data.year === 'all' ? 'All-Time' : data.year;
     let text = `🎬 **${data.group.name} — ${yearLabel} Wrapped** 🍿\n\n`;
-    text += `📽️ Screenings: ${gs.totalFilms} films (${gs.totalScreenHours} hours)\n`;
+    text += `📽️ ${scope === 'mn' ? 'Movie Nights' : 'Films'}: ${gs.totalFilms} films (${gs.totalScreenHours} hours)\n`;
     text += `⭐ Group Average Score: ${gs.groupMeanScore}/10\n\n`;
     if (gs.filmOfTheYear) {
       text += `👑 Film of the Year: ${gs.filmOfTheYear.title} (${gs.filmOfTheYear.meanScore}/10)\n`;
@@ -398,7 +398,7 @@ export default function Recap({ voter, user }) {
               onClick={() => setScope('mn')}
               title="Only films officially screened during Movie Nights"
             >
-              🍿 Screenings
+              🍿 Movie Nights
             </button>
             <button
               type="button"
@@ -462,7 +462,7 @@ export default function Recap({ voter, user }) {
       {!loading && !error && data?.empty && (
         <div className="recap-empty">
           <div style={{ fontSize: 48 }}>🎞️</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>No Screenings Found</div>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>No Movie Nights Found</div>
           <div style={{ color: 'var(--text3)' }}>No movie events were recorded for {data.group.name} in {year}.</div>
         </div>
       )}
@@ -612,7 +612,7 @@ export default function Recap({ voter, user }) {
             <div className="recap-hero-left">
               <h1>{data.group.name} · {data.year === 'all' ? 'All-Time' : data.year}</h1>
               <p className="recap-hero-desc">
-                {data.year === 'all' ? 'All-time' : `${data.year}`} cinematic retrospective covering {data.groupStats.totalFilms} films, {data.groupStats.totalScreenHours} hours of screenings, and {data.voters.length} club voters.
+                {data.year === 'all' ? 'All-time' : `${data.year}`} cinematic retrospective covering {data.groupStats.totalFilms} {scope === 'mn' ? 'Movie Nights' : 'films'}, {data.groupStats.totalScreenHours} hours watched, and {data.voters.length} club voters.
                 {data.timeframeNote && (
                   <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: 'var(--text3)' }}>
                     📅 {data.timeframeNote}
@@ -635,14 +635,14 @@ export default function Recap({ voter, user }) {
           {/* Big 4 Metrics Grid */}
           <div className="recap-metrics-grid">
             <div className="recap-metric-card">
-              <div className="recap-metric-title">🍿 Screenings</div>
+              <div className="recap-metric-title">🍿 {scope === 'mn' ? 'Movie Nights' : 'Films Rated'}</div>
               <div className="recap-metric-value">{data.groupStats.totalFilms}</div>
-              <div className="recap-metric-sub">{scope === 'mn' ? 'Movie Nights Screened' : 'Total Rated Films'}</div>
+              <div className="recap-metric-sub">{scope === 'mn' ? 'Official Movie Nights' : 'Total Rated Films'}</div>
             </div>
             <div className="recap-metric-card">
               <div className="recap-metric-title">⏱️ Hours Watched</div>
               <div className="recap-metric-value">{data.groupStats.totalScreenHours}</div>
-              <div className="recap-metric-sub">Total Runtime in Screenings</div>
+              <div className="recap-metric-sub">{scope === 'mn' ? 'Total Movie Night Runtime' : 'Total Runtime Watched'}</div>
             </div>
             <div className="recap-metric-card">
               <div className="recap-metric-title">⭐ Room Average</div>
@@ -863,7 +863,7 @@ export default function Recap({ voter, user }) {
               </div>
 
               <div>
-                <div style={{ fontSize: 12, color: 'var(--text3)', textTransform: 'uppercase' }}>Screenings & Consensus</div>
+                <div style={{ fontSize: 12, color: 'var(--text3)', textTransform: 'uppercase' }}>{scope === 'mn' ? 'Movie Nights & Consensus' : 'Films & Consensus'}</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 2 }}>
                   {data?.groupStats?.totalFilms} Films · Room Avg {data?.groupStats?.groupMeanScore}
                 </div>

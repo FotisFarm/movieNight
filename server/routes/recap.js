@@ -162,7 +162,7 @@ router.get('/', async (req, res) => {
       `, ...groupVoters);
 
       if (year === '2026') {
-        timeframeNote = 'New screenings & ratings since app launch (Jul–Dec 2026, excluding pre-app bulk import)';
+        timeframeNote = 'New Movie Nights & ratings since app launch (Jul–Dec 2026, excluding pre-app bulk import)';
       }
 
       const firstScoreByPair = new Map();
@@ -399,8 +399,15 @@ router.get('/', async (req, res) => {
 
     // 7. Individual Voter Profiles
     const voterMap = new Map();
+    const fullVoterMap = new Map();
     for (const v of groupVoters) {
       voterMap.set(v, new Map());
+      fullVoterMap.set(v, new Map());
+    }
+    for (const r of scopedRatings) {
+      if (fullVoterMap.has(r.voter)) {
+        fullVoterMap.get(r.voter).set(r.movie_id, r.score);
+      }
     }
     const personalRatingsSource = voterScopedRatings || scopedRatings;
     for (const r of personalRatingsSource) {
@@ -459,28 +466,30 @@ router.get('/', async (req, res) => {
       }
       const mad = devCount > 0 ? (totalDev / devCount) : 0;
 
-      // Pairwise dynamics: find Soulmate & Rival
-      let soulmate = null, lowestPairDiff = Infinity;
-      let rival = null, highestPairDiff = -1;
-
+      // Pairwise dynamics: find Soulmate & Rival (guaranteed distinct people)
+      const pairs = [];
       for (const v2 of groupVoters) {
         if (v === v2) continue;
-        const v2Scores = voterMap.get(v2);
+        const v2Scores = fullVoterMap.get(v2);
         if (!v2Scores) continue;
 
         const commonIds = [...vMovieScores.keys()].filter(id => v2Scores.has(id));
         if (commonIds.length < 3) continue;
 
         const pDiff = commonIds.reduce((sum, id) => sum + Math.abs(vMovieScores.get(id) - v2Scores.get(id)), 0) / commonIds.length;
+        pairs.push({ voter: v2, meanDiff: round(pDiff, 2), commonCount: commonIds.length });
+      }
 
-        if (pDiff < lowestPairDiff) {
-          lowestPairDiff = pDiff;
-          soulmate = { voter: v2, meanDiff: round(pDiff, 2), commonCount: commonIds.length };
-        }
-        if (pDiff > highestPairDiff) {
-          highestPairDiff = pDiff;
-          rival = { voter: v2, meanDiff: round(pDiff, 2), commonCount: commonIds.length };
-        }
+      pairs.sort((a, b) => a.meanDiff - b.meanDiff || b.commonCount - a.commonCount);
+
+      let soulmate = null;
+      let rival = null;
+      if (pairs.length >= 2) {
+        soulmate = pairs[0];
+        rival = pairs[pairs.length - 1];
+      } else if (pairs.length === 1) {
+        if (pairs[0].meanDiff <= 1.5) soulmate = pairs[0];
+        else rival = pairs[0];
       }
 
       // Deduplicate Top 10 additions in this timeframe
