@@ -233,7 +233,7 @@ router.get('/', async (req, res) => {
         const newCount = newVotesByMovie.get(mid) || 0;
         const isBrandNewFilm = isInTargetYear(earliestClubByMovie.get(mid));
         const isNewMn = mnAddedInYearIds.has(mid);
-        const isGroupYearEvent = isNewMn || isBrandNewFilm || newCount >= minRequiredVoters;
+        const isGroupYearEvent = isNewMn || isBrandNewFilm || newCount >= 1;
 
         if (scope === 'mn') {
           if (isGroupYearEvent) {
