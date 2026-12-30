@@ -37,11 +37,11 @@ export default function Recap({ voter, user }) {
     setModalMovieId(id);
   }, []);
 
-  const openDirectorModal = useCallback((name, e) => {
+  const openDirectorModal = useCallback((name, movieIds = null, e = null) => {
     if (e) e.stopPropagation();
     if (!name || name === 'Unknown') return;
     setIsPaused(true);
-    setModalDirector(name);
+    setModalDirector({ name, movieIds });
   }, []);
 
   const recapInfo = getRecapLabel(recap);
@@ -107,6 +107,7 @@ export default function Recap({ voter, user }) {
         sub: `Directed by ${gs.filmOfTheYear.director || 'Unknown'}`,
         movieId: gs.filmOfTheYear.id,
         subDirectorName: gs.filmOfTheYear.director || null,
+        subDirectorMovieIds: gs.scopedMovieIds || null,
         statNum: String(gs.filmOfTheYear.meanScore),
         statLabel: `Highest Consensus Score (${gs.filmOfTheYear.voterCount ?? gs.filmOfTheYear.count} votes)`,
         backdropUrl: gs.filmOfTheYear.backdropUrl || gs.filmOfTheYear.posterUrl,
@@ -213,6 +214,7 @@ export default function Recap({ voter, user }) {
         icon: '🎥',
         title: topDir.name,
         directorName: topDir.name,
+        directorMovieIds: topDir.movieIds || gs.scopedMovieIds || null,
         sub: `${topDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
         statNum: String(topDir.avgScore),
         statLabel: `Average Room Score over ${topDir.count} films`,
@@ -580,8 +582,8 @@ export default function Recap({ voter, user }) {
                         <button
                           type="button"
                           className="recap-slide-title recap-slide-title-btn"
-                          onClick={e => openDirectorModal(slide.directorName, e)}
-                          title="View films by this director"
+                          onClick={e => openDirectorModal(slide.directorName, slide.directorMovieIds, e)}
+                          title="View films by this director in this recap"
                         >
                           <span>{slide.title}</span>
                           <span className="recap-open-hint">↗</span>
@@ -594,8 +596,8 @@ export default function Recap({ voter, user }) {
                         <button
                           type="button"
                           className="recap-slide-sub recap-slide-sub-btn"
-                          onClick={e => openDirectorModal(slide.subDirectorName, e)}
-                          title={`View films directed by ${slide.subDirectorName}`}
+                          onClick={e => openDirectorModal(slide.subDirectorName, slide.subDirectorMovieIds, e)}
+                          title={`View films directed by ${slide.subDirectorName} in this recap`}
                         >
                           {slide.sub} ↗
                         </button>
@@ -788,8 +790,8 @@ export default function Recap({ voter, user }) {
                       <button
                         type="button"
                         className="recap-inline-link"
-                        onClick={e => openDirectorModal(data.groupStats.filmOfTheYear.director, e)}
-                        title={`View films directed by ${data.groupStats.filmOfTheYear.director}`}
+                        onClick={e => openDirectorModal(data.groupStats.filmOfTheYear.director, data.groupStats.scopedMovieIds || null, e)}
+                        title={`View films directed by ${data.groupStats.filmOfTheYear.director} in this recap`}
                       >
                         {data.groupStats.filmOfTheYear.director}
                       </button>
@@ -898,8 +900,8 @@ export default function Recap({ voter, user }) {
                         key={d.name}
                         type="button"
                         className="recap-director-row recap-director-row-clickable"
-                        onClick={() => openDirectorModal(d.name)}
-                        title={`View films directed by ${d.name}`}
+                        onClick={() => openDirectorModal(d.name, d.movieIds || data.groupStats.scopedMovieIds || null)}
+                        title={`View films directed by ${d.name} in this recap`}
                       >
                         <span>{i + 1}. {d.name} ({d.count} films)</span>
                         <span className="recap-director-row-right">
@@ -1111,9 +1113,11 @@ export default function Recap({ voter, user }) {
       {modalDirector && (
         <DirectorYearModal
           type="director"
-          value={modalDirector}
+          value={modalDirector.name}
           mnOnly={scope === 'mn'}
           minVoters={1}
+          movieIds={modalDirector.movieIds}
+          periodLabel={data?.year === 'all' ? 'All-Time' : String(data?.year || year)}
           onClose={() => setModalDirector(null)}
         />
       )}

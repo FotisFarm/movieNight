@@ -7,7 +7,7 @@ import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
 import './DirectorYearModal.css';
 
-export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted', mnOnly = false, voter = null, minVoters = 2, onClose }) {
+export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted', mnOnly = false, voter = null, minVoters = 2, movieIds = null, periodLabel = null, onClose }) {
   const { includeGuests } = useAppConfig();
   const [films, setFilms]       = useState([]);
   const [loading, setLoading]   = useState(true);
@@ -27,15 +27,17 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
       : type === 'keyword' ? { keyword: value }
       : { year: value };
     if (mnOnly) param.mn = '1';
+    const allowedIds = Array.isArray(movieIds) ? new Set(movieIds) : null;
     api.getMovies(param)
       .then(data => {
+        const base = allowedIds ? data.filter(f => allowedIds.has(f.id)) : data;
         const sorted = voter
-          ? [...data].filter(f => f.ratings?.[voter] != null).sort((a, b) => b.ratings[voter] - a.ratings[voter])
-          : [...data].filter(f => f.voterCount >= minVoters).sort((a, b) => (b[scoreKey] ?? -1) - (a[scoreKey] ?? -1));
+          ? [...base].filter(f => f.ratings?.[voter] != null).sort((a, b) => b.ratings[voter] - a.ratings[voter])
+          : [...base].filter(f => allowedIds || f.voterCount >= minVoters).sort((a, b) => (b[scoreKey] ?? -1) - (a[scoreKey] ?? -1));
         setFilms(sorted);
       })
       .finally(() => setLoading(false));
-  }, [type, value, scoreKey, mnOnly, voter, minVoters, includeGuests]);
+  }, [type, value, scoreKey, mnOnly, voter, minVoters, movieIds, includeGuests]);
 
   useEffect(() => {
     function onKey(e) {
@@ -84,6 +86,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
             <div className="modal-title">{type === 'decade' ? `${value}s` : type === 'keyword' ? `🏷️ ${value}` : value}</div>
             <div className="modal-sub">
               {type === 'director' ? 'Director' : type === 'decade' ? 'Decade' : type === 'keyword' ? 'Theme' : 'Year'}
+              {periodLabel ? ` · ${periodLabel}` : ''}
               {mnOnly ? ' · MN only' : ''}
               {' · '}
               {voter ? `${voter}'s score` : scoreKey === 'boostedScore' ? 'Group score' : 'Fair score'}

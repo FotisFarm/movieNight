@@ -554,15 +554,16 @@ router.get('/', async (req, res) => {
     for (const ms of movieStats) {
       if (ms.director) {
         const d = ms.director.trim();
-        if (!directorMap.has(d)) directorMap.set(d, { count: 0, totalScore: 0 });
+        if (!directorMap.has(d)) directorMap.set(d, { count: 0, totalScore: 0, movieIds: [] });
         const cur = directorMap.get(d);
         cur.count++;
         cur.totalScore += ms.meanScore;
+        cur.movieIds.push(ms.id);
       }
     }
     const topDirectors = [...directorMap.entries()]
       .filter(([_, d]) => d.count >= 2)
-      .map(([name, d]) => ({ name, count: d.count, avgScore: round(d.totalScore / d.count, 2) }))
+      .map(([name, d]) => ({ name, count: d.count, avgScore: round(d.totalScore / d.count, 2), movieIds: d.movieIds }))
       .sort((a, b) => b.count - a.count || b.avgScore - a.avgScore)
       .slice(0, 5);
 
@@ -590,6 +591,7 @@ router.get('/', async (req, res) => {
         marathon,
         sprint,
         topDirectors,
+        scopedMovieIds: movieStats.map(m => m.id),
       },
       voters: voterSummaries,
     });
