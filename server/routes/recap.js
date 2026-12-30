@@ -133,40 +133,54 @@ router.get('/', async (req, res) => {
     const voterPlaceholders = groupVoters.map(() => '?').join(',');
 
     if (year === 'all') {
-      // All time (includes pre-app imported history)
-      ratingsRows = await db.all(`
+      // All time (includes pre-app imported history), requiring 2+ group voters
+      const allTimeRatings = await db.all(`
         SELECT movie_id, voter, score FROM ratings
         WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
       `, ...groupVoters);
+
+      const allTimeCountByMovie = new Map();
+      for (const r of allTimeRatings) {
+        allTimeCountByMovie.set(r.movie_id, (allTimeCountByMovie.get(r.movie_id) || 0) + 1);
+      }
+      ratingsRows = allTimeRatings.filter(r => (allTimeCountByMovie.get(r.movie_id) || 0) >= minRequiredVoters);
 
       top10Rows = await db.all(`
         SELECT movie_id, voter, rank FROM top3
         WHERE voter IN (${voterPlaceholders}) AND rank IS NOT NULL
       `, ...groupVoters);
     } else {
-      // Specific year:
-      // 1) Determine each (movie_id, voter)'s FIRST-EVER non-null rating so edits
-      //    to pre-app or prior-year scores never pull old films into this year.
-      // 2) Exclude the June 2026 pre-app spreadsheet bulk-import backfill.
-      // 3) Once a movie qualifies for this year (newly marked MN, brand-new to the
-      //    club in this year, or 2+ new group ratings in this year), ALWAYS score
-      //    the movie using ALL current group voters' ratings so nobody's earlier
-      //    vote (e.g. a member who already watched the film before the group MN)
-      //    is silently dropped from the film's consensus score!
-      const allHistoryRows = await db.all(`
-        SELECT movie_id, voter, kind, score, rank, source, changed_at
-        FROM rating_history
-        WHERE voter IN (${voterPlaceholders})
-          AND ((kind = 'score' AND score IS NOT NULL) OR (kind = 'top10' AND rank IS NOT NULL))
-        ORDER BY changed_at ASC, id ASC
-      `, ...groupVoters);
+      // Specific year eligibility rules (all require 2+ total group votes):
+      // 1) Added after app launch and reached 2+ votes in target year (preCount === 0, totalNow >= 2)
+      // 2) Existed in backfill/prior year with 0 scores and reached 2+ votes in target year (preCount === 0, totalNow >= 2)
+      // 3) Existed in backfill/prior year with 1 vote and got 1+ more vote in target year (preCount === 1, totalNow >= 2)
+      // 4) Already had 2+ votes before target year, and became a Movie Night in target year
+      //    (stamped via mn_added_at in target year, or for 2026 pre-stamp MNs: MN film with 2+ new first-time votes in 2026)
+      // Once a movie qualifies, ALL current group voters' ratings are used to score it.
+      const [allHistoryRows, currentRatings] = await Promise.all([
+        db.all(`
+          SELECT movie_id, voter, kind, score, rank, source, changed_at
+          FROM rating_history
+          WHERE voter IN (${voterPlaceholders})
+            AND ((kind = 'score' AND score IS NOT NULL) OR (kind = 'top10' AND rank IS NOT NULL))
+          ORDER BY changed_at ASC, id ASC
+        `, ...groupVoters),
+        db.all(`
+          SELECT movie_id, voter, score FROM ratings
+          WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
+        `, ...groupVoters),
+      ]);
 
       if (year === '2026') {
-        timeframeNote = 'New Movie Nights & ratings since app launch (Jul–Dec 2026, excluding pre-app bulk import)';
+        timeframeNote = '2026 Movie Nights & newly scored films (2+ voters, Jul–Dec 2026)';
+      }
+
+      const currentCountByMovie = new Map();
+      for (const r of currentRatings) {
+        currentCountByMovie.set(r.movie_id, (currentCountByMovie.get(r.movie_id) || 0) + 1);
       }
 
       const firstScoreByPair = new Map();
-      const earliestClubByMovie = new Map();
       const firstTop10ByPair = new Map();
       const latestTop10InYear = new Map();
 
@@ -174,12 +188,7 @@ router.get('/', async (req, res) => {
         const key = `${h.movie_id}|${h.voter}`;
         if (h.kind === 'score') {
           if (!firstScoreByPair.has(key)) {
-            const info = { changed_at: h.changed_at, source: h.source };
-            firstScoreByPair.set(key, info);
-            const curClub = earliestClubByMovie.get(h.movie_id);
-            if (!curClub || info.changed_at < curClub.changed_at) {
-              earliestClubByMovie.set(h.movie_id, info);
-            }
+            firstScoreByPair.set(key, { changed_at: h.changed_at, source: h.source });
           }
         } else if (h.kind === 'top10') {
           if (!firstTop10ByPair.has(key)) {
@@ -192,14 +201,16 @@ router.get('/', async (req, res) => {
       }
 
       const isPreAppBackfill = (info) => info.source === 'backfill' && info.changed_at < '2026-07-01';
+      const isBeforeTargetYear = (info) => Boolean(info?.changed_at && (isPreAppBackfill(info) || info.changed_at < `${year}-01-01`));
       const isInTargetYear = (info) => Boolean(info?.changed_at && info.changed_at.startsWith(year) && !isPreAppBackfill(info));
 
-      const newScorePairsInYear = new Set();
+      const preYearVotesByMovie = new Map();
       const newVotesByMovie = new Map();
       for (const [key, info] of firstScoreByPair.entries()) {
-        if (isInTargetYear(info)) {
-          newScorePairsInYear.add(key);
-          const mid = Number(key.split('|')[0]);
+        const mid = Number(key.split('|')[0]);
+        if (isBeforeTargetYear(info)) {
+          preYearVotesByMovie.set(mid, (preYearVotesByMovie.get(mid) || 0) + 1);
+        } else if (isInTargetYear(info)) {
           newVotesByMovie.set(mid, (newVotesByMovie.get(mid) || 0) + 1);
         }
       }
@@ -230,41 +241,27 @@ router.get('/', async (req, res) => {
         if (!m) continue;
         if (scope === 'mn' && m.group_mn <= 0) continue;
 
-        const newCount = newVotesByMovie.get(mid) || 0;
-        const isBrandNewFilm = isInTargetYear(earliestClubByMovie.get(mid));
-        const isNewMn = mnAddedInYearIds.has(mid);
-        const isGroupYearEvent = isNewMn || isBrandNewFilm || newCount >= 1;
+        const totalNow = currentCountByMovie.get(mid) || 0;
+        if (totalNow < minRequiredVoters) continue;
 
-        if (scope === 'mn') {
-          if (isGroupYearEvent) {
-            eligibleMovieIds.add(mid);
-            qualifiedMovieIds.add(mid);
-          }
-        } else {
-          if (newCount >= 1 || isNewMn) {
-            eligibleMovieIds.add(mid);
-          }
-          if (isGroupYearEvent) {
-            qualifiedMovieIds.add(mid);
-          }
+        const preCount = preYearVotesByMovie.get(mid) || 0;
+        const newCount = newVotesByMovie.get(mid) || 0;
+        const isNewMn = mnAddedInYearIds.has(mid);
+
+        // Rules 1, 2, 3: crossed from <2 voters to 2+ voters during target year
+        const crossedToScored = preCount < minRequiredVoters && newCount >= 1;
+        // Rule 4: already had 2+ votes before target year, and became a Movie Night in target year
+        const becameMnInYear = m.group_mn > 0 && (isNewMn || (year === '2026' && newCount >= 2));
+
+        if (crossedToScored || becameMnInYear) {
+          eligibleMovieIds.add(mid);
+          qualifiedMovieIds.add(mid);
         }
       }
 
       if (eligibleMovieIds.size > 0) {
-        const currentRatings = await db.all(`
-          SELECT movie_id, voter, score FROM ratings
-          WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
-        `, ...groupVoters);
-
-        // Movie scores ALWAYS use all current group voters' ratings for eligible films
+        // Always use all current group voters' ratings for eligible films
         ratingsRows = currentRatings.filter(r => eligibleMovieIds.has(r.movie_id));
-
-        // For scope='all', per-voter personal totals count only films that voter newly rated this year
-        if (scope === 'all') {
-          voterScopedRatings = currentRatings.filter(r =>
-            eligibleMovieIds.has(r.movie_id) && newScorePairsInYear.has(`${r.movie_id}|${r.voter}`)
-          );
-        }
       }
     }
 
