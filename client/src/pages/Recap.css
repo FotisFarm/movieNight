@@ -266,7 +266,7 @@
   top: 60px;
   bottom: 80px;
   width: 38%;
-  z-index: 20;
+  z-index: 15;
   cursor: pointer;
 }
 
@@ -281,7 +281,8 @@
   justify-content: space-between;
   padding: 16px 24px 32px 24px;
   position: relative;
-  z-index: 10;
+  z-index: 20;
+  pointer-events: none;
   animation: recapSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -356,10 +357,63 @@
   margin-bottom: 4px;
 }
 
+.recap-slide-title-btn {
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  padding: 2px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-family: inherit;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.recap-slide-title-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--gold);
+}
+
+.recap-open-hint {
+  font-size: 13px;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.recap-slide-title-btn:hover .recap-open-hint {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+
 .recap-slide-sub {
   font-size: 13px;
   color: var(--text2);
   margin-bottom: 12px;
+}
+
+.recap-slide-sub-btn {
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  padding: 2px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.recap-slide-sub-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  text-decoration: underline;
+}
+
+.recap-interactive {
+  pointer-events: auto;
 }
 
 .recap-slide-stat-num {
@@ -398,6 +452,22 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.recap-pill-clickable {
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.recap-pill-clickable:hover {
+  background: rgba(188, 140, 255, 0.2) !important;
+  border-color: rgba(188, 140, 255, 0.55);
+  color: #fff;
+  transform: translateY(-1px);
 }
 
 /* Bottom Controls row for Story */
@@ -731,6 +801,92 @@
 
 .recap-director-row:last-child {
   border-bottom: none;
+}
+
+.recap-clickable-card {
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.recap-clickable-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(188, 140, 255, 0.5);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.recap-director-row-clickable {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.recap-director-row-clickable:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.recap-director-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recap-row-arrow {
+  font-size: 11px;
+  color: var(--text3);
+  opacity: 0.6;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.recap-director-row-clickable:hover .recap-row-arrow {
+  opacity: 1;
+  color: var(--gold);
+  transform: translate(1px, -1px);
+}
+
+.recap-inline-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 2px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.recap-inline-link:hover {
+  color: #fff;
+  text-decoration-color: currentColor;
+}
+
+.recap-top10-chip {
+  font-size: 11px;
+  background: var(--surface3);
+  border: 1px solid transparent;
+  padding: 2px 7px;
+  border-radius: 6px;
+  color: var(--text2);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.recap-top10-chip:hover {
+  background: rgba(188, 140, 255, 0.18);
+  border-color: rgba(188, 140, 255, 0.45);
+  color: #fff;
 }
 
 /* =========================================

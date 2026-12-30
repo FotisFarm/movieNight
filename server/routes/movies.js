@@ -3,7 +3,7 @@ const db = require('../db');
 const { rankBonus } = require('../scoring');
 const { lookupImdb, searchImdb, getImdbById, extractImdbId } = require('../omdb');
 const { findByImdbId, lookupPosterPath, lookupBackdropPath, lookupMediaPaths, getMovieDetails, lookupMovieRuntime, getMovieTrailer, getMovieWatchProviders, getMovieKeywords } = require('../tmdb');
-const { fetchLetterboxdRating } = require('../letterboxd');
+const { fetchLetterboxdRating, fetchLetterboxdRatingDetailed, DECOY_RATING } = require('../letterboxd');
 const ah = require('../asyncHandler');
 const { enrichMovie, enrichMoviesBatch } = require('../enrich');
 
@@ -189,12 +189,108 @@ router.get('/:id/watch-providers', ah(async (req, res) => {
     db.run('UPDATE movies SET backdrop_path = ? WHERE id = ?', backdropPath, movieId).catch(() => {});
   }
   if (liveLbRating != null && liveLbRating !== movie.letterboxd_rating) {
-    db.run('UPDATE movies SET letterboxd_rating = ? WHERE id = ?', liveLbRating, movieId).catch(() => {});
+    db.run("UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?", liveLbRating, movieId).catch(() => {});
   }
 
   watchProvidersCache.set(movieId, { providers, backdropPath, letterboxdRating, streamGr, cachedAt: Date.now() });
 
   res.json({ providers, backdropPath, letterboxdRating, streamGr });
+}));
+
+// POST /api/movies/:id/sync-letterboxd — force-refresh a single movie's Letterboxd rating
+router.post('/:id/sync-letterboxd', ah(async (req, res) => {
+  const movieId = parseInt(req.params.id, 10);
+  if (!movieId) return res.status(400).json({ error: 'Invalid movie ID' });
+
+  const movie = await db.get('SELECT id, title, imdb_id, letterboxd_rating FROM movies WHERE id = ?', movieId);
+  if (!movie) return res.status(404).json({ error: 'Movie not found' });
+
+  const previousRating = movie.letterboxd_rating != null ? Number(movie.letterboxd_rating) : null;
+  if (!movie.imdb_id || !String(movie.imdb_id).trim()) {
+    return res.json({
+      ok: false,
+      status: 'no_imdb_id',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'No IMDb ID linked — add an IMDb link first.',
+    });
+  }
+
+  const result = await fetchLetterboxdRatingDetailed(movie.imdb_id);
+
+  if (result.status === 'decoy' || result.rating === DECOY_RATING) {
+    return res.json({
+      ok: false,
+      status: 'decoy',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: `Blocked by Letterboxd (${DECOY_RATING} decoy detected) — existing score kept.`,
+    });
+  }
+
+  if (result.status === 'blocked') {
+    return res.json({
+      ok: false,
+      status: 'blocked',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'Letterboxd blocked the request — try again in a moment.',
+    });
+  }
+
+  if (result.status === 'not_found') {
+    return res.json({
+      ok: false,
+      status: 'not_found',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'No Letterboxd rating found for this IMDb ID.',
+    });
+  }
+
+  if (result.status !== 'ok' || result.rating == null) {
+    return res.json({
+      ok: false,
+      status: 'error',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'Could not reach Letterboxd right now — try again shortly.',
+    });
+  }
+
+  const newRating = result.rating;
+  const updated = previousRating !== newRating;
+
+  await db.run(
+    "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
+    newRating,
+    movieId
+  );
+
+  const cached = watchProvidersCache.get(movieId);
+  if (cached) {
+    watchProvidersCache.set(movieId, { ...cached, letterboxdRating: newRating, cachedAt: Date.now() });
+  }
+
+  const message = updated
+    ? (previousRating != null
+        ? `Updated: ${previousRating.toFixed(2)} → ${newRating.toFixed(2)} ★`
+        : `Synced: ${newRating.toFixed(2)} ★`)
+    : `Already up to date (${newRating.toFixed(2)} ★)`;
+
+  res.json({
+    ok: true,
+    status: updated ? 'updated' : 'unchanged',
+    letterboxd_rating: newRating,
+    previous_rating: previousRating,
+    updated,
+    message,
+  });
 }));
 
 // POST /api/movies/:id/watchlist-vote  — must be before /:id

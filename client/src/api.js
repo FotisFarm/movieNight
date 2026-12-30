@@ -29,6 +29,7 @@ export const api = {
   getMovieHistory: (id) => request(`/movies/${id}/history`),
   getMovieTrailer: (id) => request(`/movies/${id}/trailer`),
   getMovieWatchProviders: (id) => request(`/movies/${id}/watch-providers`),
+  syncMovieLetterboxd: (id) => request(`/movies/${id}/sync-letterboxd`, { method: 'POST' }),
   getDirectors: () => request('/movies/directors'),
   getKeywords: () => request('/movies/keywords'),
   imdbSearch: (title, year) => request(`/movies/imdb-search?title=${encodeURIComponent(title)}&year=${encodeURIComponent(year || '')}`),

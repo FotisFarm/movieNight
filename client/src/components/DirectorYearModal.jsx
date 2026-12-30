@@ -7,7 +7,7 @@ import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
 import './DirectorYearModal.css';
 
-export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted', mnOnly = false, voter = null, onClose }) {
+export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted', mnOnly = false, voter = null, minVoters = 2, onClose }) {
   const { includeGuests } = useAppConfig();
   const [films, setFilms]       = useState([]);
   const [loading, setLoading]   = useState(true);
@@ -31,11 +31,11 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
       .then(data => {
         const sorted = voter
           ? [...data].filter(f => f.ratings?.[voter] != null).sort((a, b) => b.ratings[voter] - a.ratings[voter])
-          : [...data].filter(f => f.voterCount >= 2).sort((a, b) => (b[scoreKey] ?? -1) - (a[scoreKey] ?? -1));
+          : [...data].filter(f => f.voterCount >= minVoters).sort((a, b) => (b[scoreKey] ?? -1) - (a[scoreKey] ?? -1));
         setFilms(sorted);
       })
       .finally(() => setLoading(false));
-  }, [type, value, scoreKey, mnOnly, voter, includeGuests]);
+  }, [type, value, scoreKey, mnOnly, voter, minVoters, includeGuests]);
 
   useEffect(() => {
     function onKey(e) {

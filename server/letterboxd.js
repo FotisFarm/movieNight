@@ -10,19 +10,19 @@ const https = require('https');
 
 const DECOY_RATING = 3.43;
 
-function fetchLetterboxdRating(imdbId) {
-  if (!imdbId) return Promise.resolve(null);
+function fetchLetterboxdRatingDetailed(imdbId) {
+  if (!imdbId) return Promise.resolve({ rating: null, status: 'invalid_id' });
   const cleanId = String(imdbId).trim();
-  if (!cleanId) return Promise.resolve(null);
+  if (!cleanId) return Promise.resolve({ rating: null, status: 'invalid_id' });
 
   return new Promise((resolve) => {
     function doReq(urlStr, redirects = 0) {
-      if (redirects > 3) return resolve(null);
+      if (redirects > 3) return resolve({ rating: null, status: 'error' });
       let url;
       try {
         url = new URL(urlStr, 'https://letterboxd.com');
       } catch {
-        return resolve(null);
+        return resolve({ rating: null, status: 'error' });
       }
 
       const options = {
@@ -37,9 +37,21 @@ function fetchLetterboxdRating(imdbId) {
 
       const req = https.get(options, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
           return doReq(res.headers.location, redirects + 1);
         }
-        if (res.statusCode !== 200) return resolve(null);
+        if (res.statusCode === 403 || res.statusCode === 429 || res.statusCode === 503) {
+          res.resume();
+          return resolve({ rating: null, status: 'blocked', httpStatus: res.statusCode });
+        }
+        if (res.statusCode === 404) {
+          res.resume();
+          return resolve({ rating: null, status: 'not_found', httpStatus: 404 });
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve({ rating: null, status: 'error', httpStatus: res.statusCode });
+        }
 
         let data = '';
         res.on('data', chunk => { data += chunk; });
@@ -54,20 +66,23 @@ function fetchLetterboxdRating(imdbId) {
                 const rounded = Math.round(val * 100) / 100;
                 // Reject known anti-scraping decoy
                 if (rounded === DECOY_RATING) {
-                  return resolve(null);
+                  return resolve({ rating: null, status: 'decoy', httpStatus: 200 });
                 }
-                return resolve(rounded);
+                return resolve({ rating: rounded, status: 'ok', httpStatus: 200 });
               }
             } catch (_) {}
           }
-          resolve(null);
+          if (/cf-challenge|Just a moment\.\.\.|Attention Required! \| Cloudflare/i.test(data)) {
+            return resolve({ rating: null, status: 'blocked', httpStatus: 200 });
+          }
+          resolve({ rating: null, status: 'not_found', httpStatus: 200 });
         });
       });
 
-      req.on('error', () => resolve(null));
+      req.on('error', () => resolve({ rating: null, status: 'error' }));
       req.setTimeout(8000, () => {
         req.destroy();
-        resolve(null);
+        resolve({ rating: null, status: 'error' });
       });
     }
 
@@ -75,5 +90,10 @@ function fetchLetterboxdRating(imdbId) {
   });
 }
 
-module.exports = { fetchLetterboxdRating, DECOY_RATING };
+async function fetchLetterboxdRating(imdbId) {
+  const result = await fetchLetterboxdRatingDetailed(imdbId);
+  return result.rating;
+}
+
+module.exports = { fetchLetterboxdRating, fetchLetterboxdRatingDetailed, DECOY_RATING };
 

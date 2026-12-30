@@ -113,6 +113,9 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   const [editKeywords, setEditKeywords] = useState([]);
   const [newKeyword, setNewKeyword] = useState('');
   const [showKeywords, setShowKeywords] = useState(false);
+  const [lbSyncing, setLbSyncing] = useState(false);
+  const [lbSyncFeedback, setLbSyncFeedback] = useState(null);
+  const lbSyncTimerRef = useRef(null);
 
   const onMovieUpdatedRef = useRef(onMovieUpdated);
   useEffect(() => {
@@ -131,7 +134,59 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     setProvidersLoading(false);
     lastFetchedProvidersIdRef.current = null;
     setShowKeywords(false);
+    setLbSyncing(false);
+    setLbSyncFeedback(null);
+    if (lbSyncTimerRef.current) {
+      clearTimeout(lbSyncTimerRef.current);
+      lbSyncTimerRef.current = null;
+    }
   }, [movieId]);
+
+  useEffect(() => () => {
+    if (lbSyncTimerRef.current) clearTimeout(lbSyncTimerRef.current);
+  }, []);
+
+  async function handleSyncLetterboxd(e) {
+    if (e) e.stopPropagation();
+    if (!movieId || lbSyncing || !movie?.imdb_id) return;
+    if (lbSyncTimerRef.current) {
+      clearTimeout(lbSyncTimerRef.current);
+      lbSyncTimerRef.current = null;
+    }
+    setLbSyncing(true);
+    setLbSyncFeedback(null);
+    try {
+      const res = await api.syncMovieLetterboxd(movieId);
+      if (res?.ok) {
+        const nextRating = res.letterboxd_rating;
+        if (nextRating != null) {
+          setMovie(prev => (prev && prev.id === movieId ? { ...prev, letterboxd_rating: nextRating } : prev));
+          onMovieUpdatedRef.current?.({ id: movieId, letterboxd_rating: nextRating });
+        }
+        setLbSyncFeedback({
+          type: res.updated ? 'success' : 'info',
+          text: res.message || 'Letterboxd rating synced.',
+        });
+      } else {
+        const isGuard = res?.status === 'decoy' || res?.status === 'blocked';
+        setLbSyncFeedback({
+          type: isGuard ? 'warning' : 'error',
+          text: res?.message || 'Could not sync Letterboxd rating.',
+        });
+      }
+    } catch (err) {
+      setLbSyncFeedback({
+        type: 'error',
+        text: err.message || 'Failed to sync Letterboxd rating.',
+      });
+    } finally {
+      setLbSyncing(false);
+      lbSyncTimerRef.current = setTimeout(() => {
+        setLbSyncFeedback(null);
+        lbSyncTimerRef.current = null;
+      }, 6500);
+    }
+  }
 
   useEffect(() => {
     if (!movieId) {
@@ -638,7 +693,21 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                     <span className="score-none">＋</span>
                   )}
                 </div>
-                <div className="info-lbl">Letterboxd</div>
+                <div className="info-lbl info-lbl-lb">
+                  <span>Letterboxd</span>
+                  {movie.imdb_id && (
+                    <button
+                      type="button"
+                      className={`lb-sync-mini-btn ${lbSyncing ? 'spinning' : ''}`}
+                      onClick={handleSyncLetterboxd}
+                      disabled={lbSyncing}
+                      title="Sync Letterboxd rating now"
+                      aria-label="Sync Letterboxd rating"
+                    >
+                      ↻
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="info-cell">
                 <div className={`info-val ${voterCountClass(voterCount, effectiveTotalVoters)}`}>{voterCount}/{effectiveTotalVoters}</div>
@@ -664,13 +733,36 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
               )}
             </div>
 
+            {lbSyncFeedback && (
+              <div className={`lb-sync-feedback lb-sync-${lbSyncFeedback.type}`} role="status">
+                <span>
+                  {lbSyncFeedback.type === 'success' ? '✓'
+                    : lbSyncFeedback.type === 'warning' ? '⚠'
+                    : lbSyncFeedback.type === 'error' ? '✕'
+                    : 'ℹ'}
+                </span>
+                <span>{lbSyncFeedback.text}</span>
+              </div>
+            )}
+
             {/* IMDb / Letterboxd editor — opened by ✎ edit mode or by clicking the Letterboxd tile above */}
             {(editing || imdbOpen) && (
               <>
-                <div className="modal-section-label section-label" style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="modal-section-label section-label" style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                   <span>Letterboxd / IMDb Link</span>
                   {extractImdbId(editImdbId) && (
-                    <div style={{ display: 'flex', gap: 10 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      {movie.imdb_id && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm lb-sync-editor-btn"
+                          onClick={handleSyncLetterboxd}
+                          disabled={lbSyncing}
+                          title="Fetch latest Letterboxd rating for this film"
+                        >
+                          {lbSyncing ? 'Syncing…' : '↻ Sync LB'}
+                        </button>
+                      )}
                       <a
                         href={`https://letterboxd.com/imdb/${extractImdbId(editImdbId)}/`}
                         target="_blank" rel="noopener noreferrer"

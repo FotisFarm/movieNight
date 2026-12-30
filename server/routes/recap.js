@@ -434,14 +434,15 @@ router.get('/', async (req, res) => {
         const ms = movieStats.find(m => m.id === mId);
         if (!ms) continue;
 
-        if (s > maxScore) { maxScore = s; personalBest = { title: ms.title, score: round(s, 1) }; }
-        if (s < minScore) { minScore = s; personalWorst = { title: ms.title, score: round(s, 1) }; }
+        if (s > maxScore) { maxScore = s; personalBest = { id: ms.id, title: ms.title, score: round(s, 1) }; }
+        if (s < minScore) { minScore = s; personalWorst = { id: ms.id, title: ms.title, score: round(s, 1) }; }
 
         if (ms.voterCount >= minRequiredVoters) {
           const diff = Math.abs(s - ms.meanScore);
           if (diff > maxDiff) {
             maxDiff = diff;
             hotTake = {
+              id: ms.id,
               title: ms.title,
               voterScore: round(s, 1),
               myScore: round(s, 1),
@@ -500,7 +501,7 @@ router.get('/', async (req, res) => {
       }
       const vTop10 = [...top10ByMovie.entries()].map(([mId, rank]) => {
         const m = movieMap.get(mId);
-        return { title: m ? m.title : 'Movie', rank };
+        return { id: mId, title: m ? m.title : 'Movie', rank };
       }).sort((a, b) => a.rank - b.rank);
 
       voterSummaries.push({

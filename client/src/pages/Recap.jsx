@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
 import UserAvatar from '../components/UserAvatar';
+import MovieModal from '../components/MovieModal';
+import DirectorYearModal from '../components/DirectorYearModal';
 import { RECAP_PRESETS, getRecapLabel } from '../components/Header';
 import './Recap.css';
 
@@ -24,22 +26,42 @@ export default function Recap({ voter, user }) {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Interactive Movie & Director Modals
+  const [modalMovieId, setModalMovieId] = useState(null);
+  const [modalDirector, setModalDirector] = useState(null);
+
+  const openMovieModal = useCallback((id, e) => {
+    if (e) e.stopPropagation();
+    if (!id) return;
+    setIsPaused(true);
+    setModalMovieId(id);
+  }, []);
+
+  const openDirectorModal = useCallback((name, e) => {
+    if (e) e.stopPropagation();
+    if (!name || name === 'Unknown') return;
+    setIsPaused(true);
+    setModalDirector(name);
+  }, []);
+
   const recapInfo = getRecapLabel(recap);
 
   // Fetch recap data whenever group, year, or scope changes
-  const loadRecap = useCallback(async () => {
+  const loadRecap = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError('');
       const res = await api.getRecap({ year, scope });
       setData(res);
-      setCurrentSlideIndex(0);
-      setProgress(0);
+      if (!silent) {
+        setCurrentSlideIndex(0);
+        setProgress(0);
+      }
     } catch (err) {
       console.error('Failed to load recap:', err);
       setError(err.message || 'Recap is not currently available');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [year, scope, activeGroup?.id, includeGuests]);
 
@@ -83,6 +105,8 @@ export default function Recap({ voter, user }) {
         icon: '👑',
         title: `${gs.filmOfTheYear.title} (${gs.filmOfTheYear.year || ''})`,
         sub: `Directed by ${gs.filmOfTheYear.director || 'Unknown'}`,
+        movieId: gs.filmOfTheYear.id,
+        subDirectorName: gs.filmOfTheYear.director || null,
         statNum: String(gs.filmOfTheYear.meanScore),
         statLabel: `Highest Consensus Score (${gs.filmOfTheYear.voterCount ?? gs.filmOfTheYear.count} votes)`,
         backdropUrl: gs.filmOfTheYear.backdropUrl || gs.filmOfTheYear.posterUrl,
@@ -98,6 +122,7 @@ export default function Recap({ voter, user }) {
         pill: '🕊️ Agreement',
         icon: '🕊️',
         title: `${gs.unanimousPeace.title} (${gs.unanimousPeace.year || ''})`,
+        movieId: gs.unanimousPeace.id,
         sub: `Standard Deviation ±${gs.unanimousPeace.stdDev}`,
         statNum: String(gs.unanimousPeace.meanScore),
         statLabel: 'Lowest Room Controversy',
@@ -116,6 +141,7 @@ export default function Recap({ voter, user }) {
         pill: '⚔️ Polarization',
         icon: '⚔️',
         title: `${gs.civilWar.title} (${gs.civilWar.year || ''})`,
+        movieId: gs.civilWar.id,
         sub: `Standard Deviation ±${gs.civilWar.stdDev} (Most Divisive)`,
         statNum: div ? `${div.highScore} vs ${div.lowScore}` : `±${gs.civilWar.stdDev}`,
         statLabel: div ? `${div.highVoter} (${div.highScore}) vs ${div.lowVoter} (${div.lowScore})` : 'Score Gap',
@@ -133,6 +159,7 @@ export default function Recap({ voter, user }) {
         pill: '💎 Sleeper',
         icon: '💎',
         title: `${gs.hiddenGem.title} (${gs.hiddenGem.year || ''})`,
+        movieId: gs.hiddenGem.id,
         sub: 'Club rated much higher than Letterboxd',
         statNum: `+${gs.hiddenGem.diff ?? gs.hiddenGem.delta}`,
         statLabel: `Club ${gs.hiddenGem.meanScore} vs Letterboxd ${gs.hiddenGem.letterboxd10 ?? ((gs.hiddenGem.letterboxdRating ?? gs.hiddenGem.letterboxd_rating) * 2).toFixed(1)} (${gs.hiddenGem.letterboxdRating ?? gs.hiddenGem.letterboxd_rating}★)`,
@@ -149,6 +176,7 @@ export default function Recap({ voter, user }) {
         pill: '📉 Tough Room',
         icon: '📉',
         title: `${gs.overratedFlop.title} (${gs.overratedFlop.year || ''})`,
+        movieId: gs.overratedFlop.id,
         sub: 'Letterboxd loved it, our club did not',
         statNum: `${gs.overratedFlop.diff ?? gs.overratedFlop.delta}`,
         statLabel: `Club ${gs.overratedFlop.meanScore} vs Letterboxd ${gs.overratedFlop.letterboxd10 ?? ((gs.overratedFlop.letterboxdRating ?? gs.overratedFlop.letterboxd_rating) * 2).toFixed(1)} (${gs.overratedFlop.letterboxdRating ?? gs.overratedFlop.letterboxd_rating}★)`,
@@ -165,10 +193,12 @@ export default function Recap({ voter, user }) {
         pill: '⏱️ Screen Time',
         icon: '⏱️',
         title: `${gs.marathon.title}`,
+        movieId: gs.marathon.id,
         sub: `Longest: ${gs.marathon.runtime} min · Shortest: ${gs.sprint.title} (${gs.sprint.runtime} min)`,
         statNum: `${gs.marathon.runtime}m`,
         statLabel: `Marathon (${(gs.marathon.runtime / 60).toFixed(1)} hrs)`,
         bottomPill: `⚡ Sprint: ${gs.sprint.title} (${gs.sprint.runtime}m)`,
+        bottomPillMovieId: gs.sprint.id,
       });
     }
 
@@ -182,6 +212,7 @@ export default function Recap({ voter, user }) {
         pill: '🎬 Filmmaker',
         icon: '🎥',
         title: topDir.name,
+        directorName: topDir.name,
         sub: `${topDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
         statNum: String(topDir.avgScore),
         statLabel: `Average Room Score over ${topDir.count} films`,
@@ -203,7 +234,10 @@ export default function Recap({ voter, user }) {
         pills: [
           myVoterProfile.soulmate ? `🤝 Soulmate: ${myVoterProfile.soulmate.voter} (±${myVoterProfile.soulmate.meanDiff})` : null,
           myVoterProfile.rival ? `⚔️ Rival: ${myVoterProfile.rival.voter} (±${myVoterProfile.rival.meanDiff})` : null,
-          myVoterProfile.hotTake ? `🌶️ Hot Take: ${myVoterProfile.hotTake.title} (${myVoterProfile.hotTake.myScore ?? myVoterProfile.hotTake.voterScore} vs ${myVoterProfile.hotTake.groupAvg ?? myVoterProfile.hotTake.meanScore})` : null,
+          myVoterProfile.hotTake ? {
+            label: `🌶️ Hot Take: ${myVoterProfile.hotTake.title} (${myVoterProfile.hotTake.myScore ?? myVoterProfile.hotTake.voterScore} vs ${myVoterProfile.hotTake.groupAvg ?? myVoterProfile.hotTake.meanScore})`,
+            movieId: myVoterProfile.hotTake.id,
+          } : null,
         ].filter(Boolean),
       });
     }
@@ -229,8 +263,10 @@ export default function Recap({ voter, user }) {
   const DURATION_MS = 6000;
   const INTERVAL_MS = 60;
 
+  const anyModalOpen = Boolean(modalMovieId || modalDirector || showShareModal);
+
   useEffect(() => {
-    if (mode !== 'story' || isPaused || storySlides.length === 0) return;
+    if (mode !== 'story' || isPaused || anyModalOpen || storySlides.length === 0) return;
 
     progressTimerRef.current = setInterval(() => {
       setProgress(prev => {
@@ -254,11 +290,11 @@ export default function Recap({ voter, user }) {
     return () => {
       if (progressTimerRef.current) clearInterval(progressTimerRef.current);
     };
-  }, [mode, isPaused, storySlides.length, currentSlideIndex]);
+  }, [mode, isPaused, anyModalOpen, storySlides.length, currentSlideIndex]);
 
   // Story keyboard navigation
   useEffect(() => {
-    if (mode !== 'story') return;
+    if (mode !== 'story' || anyModalOpen) return;
 
     function handleKeyDown(e) {
       if (e.key === 'ArrowRight') {
@@ -273,7 +309,7 @@ export default function Recap({ voter, user }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, currentSlideIndex, storySlides.length]);
+  }, [mode, anyModalOpen, currentSlideIndex, storySlides.length]);
 
   const goToNextSlide = () => {
     if (currentSlideIndex < storySlides.length - 1) {
@@ -530,8 +566,42 @@ export default function Recap({ voter, user }) {
                   <div className="recap-slide-center">
                     <div className="recap-slide-card">
                       <div className="recap-slide-big-icon">{slide.icon}</div>
-                      <div className="recap-slide-title">{slide.title}</div>
-                      <div className="recap-slide-sub">{slide.sub}</div>
+                      {slide.movieId ? (
+                        <button
+                          type="button"
+                          className="recap-slide-title recap-slide-title-btn"
+                          onClick={e => openMovieModal(slide.movieId, e)}
+                          title="Open movie details"
+                        >
+                          <span>{slide.title}</span>
+                          <span className="recap-open-hint">↗</span>
+                        </button>
+                      ) : slide.directorName ? (
+                        <button
+                          type="button"
+                          className="recap-slide-title recap-slide-title-btn"
+                          onClick={e => openDirectorModal(slide.directorName, e)}
+                          title="View films by this director"
+                        >
+                          <span>{slide.title}</span>
+                          <span className="recap-open-hint">↗</span>
+                        </button>
+                      ) : (
+                        <div className="recap-slide-title">{slide.title}</div>
+                      )}
+
+                      {slide.subDirectorName && slide.subDirectorName !== 'Unknown' ? (
+                        <button
+                          type="button"
+                          className="recap-slide-sub recap-slide-sub-btn"
+                          onClick={e => openDirectorModal(slide.subDirectorName, e)}
+                          title={`View films directed by ${slide.subDirectorName}`}
+                        >
+                          {slide.sub} ↗
+                        </button>
+                      ) : (
+                        <div className="recap-slide-sub">{slide.sub}</div>
+                      )}
 
                       {slide.statNum && (
                         <div className="recap-slide-stat-num">{slide.statNum}</div>
@@ -543,16 +613,40 @@ export default function Recap({ voter, user }) {
                       {slide.pills && slide.pills.length > 0 && (
                         <div className="recap-slide-pills">
                           {slide.pills.map((p, i) => (
-                            <span key={i} className="recap-pill-item">{p}</span>
+                            typeof p === 'object' && p.movieId ? (
+                              <button
+                                key={i}
+                                type="button"
+                                className="recap-pill-item recap-pill-clickable"
+                                onClick={e => openMovieModal(p.movieId, e)}
+                                title="Open movie details"
+                              >
+                                {p.label} ↗
+                              </button>
+                            ) : (
+                              <span key={i} className="recap-pill-item">{typeof p === 'object' ? p.label : p}</span>
+                            )
                           ))}
                         </div>
                       )}
 
                       {slide.bottomPill && (
                         <div style={{ marginTop: 14 }}>
-                          <span className="recap-pill-item" style={{ background: 'rgba(255, 255, 255, 0.1)', color: '#fff' }}>
-                            {slide.bottomPill}
-                          </span>
+                          {slide.bottomPillMovieId ? (
+                            <button
+                              type="button"
+                              className="recap-pill-item recap-pill-clickable"
+                              style={{ background: 'rgba(255, 255, 255, 0.1)', color: '#fff' }}
+                              onClick={e => openMovieModal(slide.bottomPillMovieId, e)}
+                              title="Open movie details"
+                            >
+                              {slide.bottomPill} ↗
+                            </button>
+                          ) : (
+                            <span className="recap-pill-item" style={{ background: 'rgba(255, 255, 255, 0.1)', color: '#fff' }}>
+                              {slide.bottomPill}
+                            </span>
+                          )}
                         </div>
                       )}
 
@@ -560,8 +654,8 @@ export default function Recap({ voter, user }) {
                         <div style={{ marginTop: 20 }}>
                           <button
                             type="button"
-                            className="recap-share-btn"
-                            onClick={() => setShowShareModal(true)}
+                            className="recap-share-btn recap-interactive"
+                            onClick={e => { e.stopPropagation(); setShowShareModal(true); }}
                           >
                             <span>✨</span>
                             <span>Share Your Wrapped</span>
@@ -572,7 +666,7 @@ export default function Recap({ voter, user }) {
                   </div>
 
                   <div style={{ textAlign: 'center', color: 'var(--text3)', fontSize: 11 }}>
-                    Tap left/right to navigate · Space to pause
+                    Tap left/right to navigate · Click titles to inspect · Space to pause
                   </div>
                 </div>
               );
@@ -649,7 +743,14 @@ export default function Recap({ voter, user }) {
               <div className="recap-metric-value">{data.groupStats.groupMeanScore}</div>
               <div className="recap-metric-sub">Mean Score Across All Voters</div>
             </div>
-            <div className="recap-metric-card">
+            <div
+              className={`recap-metric-card ${data.groupStats.filmOfTheYear?.id ? 'recap-clickable-card' : ''}`}
+              role={data.groupStats.filmOfTheYear?.id ? 'button' : undefined}
+              tabIndex={data.groupStats.filmOfTheYear?.id ? 0 : undefined}
+              onClick={data.groupStats.filmOfTheYear?.id ? () => openMovieModal(data.groupStats.filmOfTheYear.id) : undefined}
+              onKeyDown={data.groupStats.filmOfTheYear?.id ? e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.filmOfTheYear.id) : undefined}
+              title={data.groupStats.filmOfTheYear?.id ? 'Open movie details' : undefined}
+            >
               <div className="recap-metric-title">👑 Film of Year</div>
               <div className="recap-metric-value" style={{ fontSize: 20, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {data.groupStats.filmOfTheYear?.title || 'None'}
@@ -665,16 +766,35 @@ export default function Recap({ voter, user }) {
                 <span>🏆</span>
                 <span>Group Superlatives</span>
               </div>
-              <div className="recap-section-subtitle">Highlights & Key Milestones</div>
+              <div className="recap-section-subtitle">Click any film or director to inspect</div>
             </div>
 
             <div className="recap-superlatives-grid">
               {/* Film of the Year */}
               {data.groupStats.filmOfTheYear && (
-                <div className="recap-super-card">
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.filmOfTheYear.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.filmOfTheYear.id)}
+                  title="Open movie details"
+                >
                   <div className="recap-super-tag gold">👑 Film of the Year</div>
                   <div className="recap-super-title">{data.groupStats.filmOfTheYear.title} ({data.groupStats.filmOfTheYear.year || ''})</div>
-                  <div className="recap-super-meta">Dir. {data.groupStats.filmOfTheYear.director || 'Unknown'}</div>
+                  <div className="recap-super-meta">
+                    Dir.{' '}
+                    {data.groupStats.filmOfTheYear.director ? (
+                      <button
+                        type="button"
+                        className="recap-inline-link"
+                        onClick={e => openDirectorModal(data.groupStats.filmOfTheYear.director, e)}
+                        title={`View films directed by ${data.groupStats.filmOfTheYear.director}`}
+                      >
+                        {data.groupStats.filmOfTheYear.director}
+                      </button>
+                    ) : 'Unknown'}
+                  </div>
                   <div className="recap-super-stat-row">
                     <span style={{ color: 'var(--text3)' }}>Consensus Average</span>
                     <strong style={{ color: 'var(--gold)' }}>{data.groupStats.filmOfTheYear.meanScore} / 10</strong>
@@ -684,7 +804,14 @@ export default function Recap({ voter, user }) {
 
               {/* Civil War */}
               {data.groupStats.civilWar && (
-                <div className="recap-super-card">
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.civilWar.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.civilWar.id)}
+                  title="Open movie details"
+                >
                   <div className="recap-super-tag red">⚔️ Civil War (Most Divisive)</div>
                   <div className="recap-super-title">{data.groupStats.civilWar.title}</div>
                   <div className="recap-super-meta">
@@ -699,7 +826,14 @@ export default function Recap({ voter, user }) {
 
               {/* Unanimous Peace */}
               {data.groupStats.unanimousPeace && (
-                <div className="recap-super-card">
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.unanimousPeace.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.unanimousPeace.id)}
+                  title="Open movie details"
+                >
                   <div className="recap-super-tag green">🕊️ Unanimous Peace (Consensus)</div>
                   <div className="recap-super-title">{data.groupStats.unanimousPeace.title}</div>
                   <div className="recap-super-meta">Standard Deviation ±{data.groupStats.unanimousPeace.stdDev}</div>
@@ -712,7 +846,14 @@ export default function Recap({ voter, user }) {
 
               {/* Hidden Gem */}
               {data.groupStats.hiddenGem && (
-                <div className="recap-super-card">
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.hiddenGem.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.hiddenGem.id)}
+                  title="Open movie details"
+                >
                   <div className="recap-super-tag blue">💎 Hidden Gem vs Letterboxd</div>
                   <div className="recap-super-title">{data.groupStats.hiddenGem.title}</div>
                   <div className="recap-super-meta">
@@ -727,7 +868,14 @@ export default function Recap({ voter, user }) {
 
               {/* Overrated Flop */}
               {data.groupStats.overratedFlop && (
-                <div className="recap-super-card">
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.overratedFlop.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.overratedFlop.id)}
+                  title="Open movie details"
+                >
                   <div className="recap-super-tag purple">📉 Overrated on Letterboxd</div>
                   <div className="recap-super-title">{data.groupStats.overratedFlop.title}</div>
                   <div className="recap-super-meta">
@@ -746,10 +894,19 @@ export default function Recap({ voter, user }) {
                   <div className="recap-super-tag blue">🎬 Top Directors</div>
                   <div className="recap-directors-list">
                     {data.groupStats.topDirectors.map((d, i) => (
-                      <div key={d.name} className="recap-director-row">
+                      <button
+                        key={d.name}
+                        type="button"
+                        className="recap-director-row recap-director-row-clickable"
+                        onClick={() => openDirectorModal(d.name)}
+                        title={`View films directed by ${d.name}`}
+                      >
                         <span>{i + 1}. {d.name} ({d.count} films)</span>
-                        <strong>{d.avgScore}</strong>
-                      </div>
+                        <span className="recap-director-row-right">
+                          <strong>{d.avgScore}</strong>
+                          <span className="recap-row-arrow">↗</span>
+                        </span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -815,9 +972,21 @@ export default function Recap({ voter, user }) {
                       {v.hotTake && (
                         <div className="recap-voter-stat-line">
                           <span className="recap-voter-stat-muted">🌶️ Hot Take</span>
-                          <span className="recap-voter-stat-val" style={{ fontSize: 12, color: 'var(--gold)' }}>
-                            {v.hotTake.title} ({v.hotTake.myScore ?? v.hotTake.voterScore} vs {v.hotTake.groupAvg ?? v.hotTake.meanScore})
-                          </span>
+                          {v.hotTake.id ? (
+                            <button
+                              type="button"
+                              className="recap-voter-stat-val recap-inline-link"
+                              style={{ fontSize: 12, color: 'var(--gold)', textAlign: 'right' }}
+                              onClick={() => openMovieModal(v.hotTake.id)}
+                              title="Open movie details"
+                            >
+                              {v.hotTake.title} ({v.hotTake.myScore ?? v.hotTake.voterScore} vs {v.hotTake.groupAvg ?? v.hotTake.meanScore})
+                            </button>
+                          ) : (
+                            <span className="recap-voter-stat-val" style={{ fontSize: 12, color: 'var(--gold)' }}>
+                              {v.hotTake.title} ({v.hotTake.myScore ?? v.hotTake.voterScore} vs {v.hotTake.groupAvg ?? v.hotTake.meanScore})
+                            </span>
+                          )}
                         </div>
                       )}
                       {v.top10Additions && v.top10Additions.length > 0 && (
@@ -825,9 +994,21 @@ export default function Recap({ voter, user }) {
                           <span className="recap-voter-stat-muted" style={{ fontSize: 11, display: 'block', marginBottom: 4 }}>Top 10 Picks:</span>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                             {v.top10Additions.slice(0, 6).map((t, idx) => (
-                              <span key={idx} style={{ fontSize: 11, background: 'var(--surface3)', padding: '2px 7px', borderRadius: 6, color: 'var(--text2)' }}>
-                                #{t.rank} {t.title}
-                              </span>
+                              t.id ? (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  className="recap-top10-chip"
+                                  onClick={() => openMovieModal(t.id)}
+                                  title="Open movie details"
+                                >
+                                  #{t.rank} {t.title}
+                                </button>
+                              ) : (
+                                <span key={idx} className="recap-top10-chip">
+                                  #{t.rank} {t.title}
+                                </span>
+                              )
                             ))}
                           </div>
                         </div>
@@ -912,6 +1093,29 @@ export default function Recap({ voter, user }) {
             </div>
           </div>
         </div>
+      )}
+      {/* MOVIE DETAIL MODAL */}
+      {modalMovieId && (
+        <MovieModal
+          movieId={modalMovieId}
+          onClose={() => setModalMovieId(null)}
+          onSaved={() => loadRecap({ silent: true })}
+          onDeleted={() => {
+            setModalMovieId(null);
+            loadRecap({ silent: true });
+          }}
+        />
+      )}
+
+      {/* DIRECTOR FILMS MODAL */}
+      {modalDirector && (
+        <DirectorYearModal
+          type="director"
+          value={modalDirector}
+          mnOnly={scope === 'mn'}
+          minVoters={1}
+          onClose={() => setModalDirector(null)}
+        />
       )}
     </div>
   );
