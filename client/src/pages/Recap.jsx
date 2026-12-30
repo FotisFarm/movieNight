@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
 import UserAvatar from '../components/UserAvatar';
@@ -8,6 +9,7 @@ import { RECAP_PRESETS, getRecapLabel } from '../components/Header';
 import './Recap.css';
 
 export default function Recap({ voter, user }) {
+  const navigate = useNavigate();
   const { activeGroup, recap, includeGuests } = useAppConfig() || {};
   const [mode, setMode] = useState('story'); // 'story' | 'dossier'
   const [scope, setScope] = useState('mn'); // 'mn' | 'all'
@@ -277,6 +279,22 @@ export default function Recap({ voter, user }) {
 
   const anyModalOpen = Boolean(modalMovieId || modalDirector || showShareModal);
 
+  // Lock background page scroll during full-screen Story Mode on mobile
+  const isStoryFullScreenActive = !loading && !error && !data?.empty && mode === 'story' && storySlides.length > 0;
+  useEffect(() => {
+    if (!isStoryFullScreenActive) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const applyLock = () => {
+      document.body.style.overflow = mq.matches ? 'hidden' : '';
+    };
+    applyLock();
+    mq.addEventListener?.('change', applyLock);
+    return () => {
+      mq.removeEventListener?.('change', applyLock);
+      document.body.style.overflow = '';
+    };
+  }, [isStoryFullScreenActive]);
+
   useEffect(() => {
     if (mode !== 'story' || isPaused || anyModalOpen || storySlides.length === 0) return;
 
@@ -393,7 +411,7 @@ export default function Recap({ voter, user }) {
   };
 
   return (
-    <div className="recap-page">
+    <div className={`recap-page ${isStoryFullScreenActive ? 'recap-story-fullscreen' : ''}`}>
       {!recap?.enabled && (
         <div style={{
           background: 'rgba(234, 179, 8, 0.12)',
@@ -546,10 +564,38 @@ export default function Recap({ voter, user }) {
                 <button
                   type="button"
                   className="recap-story-icon-btn"
-                  onClick={() => setIsPaused(p => !p)}
+                  onClick={e => { e.stopPropagation(); setIsPaused(p => !p); }}
                   title={isPaused ? 'Resume auto-play' : 'Pause'}
+                  aria-label={isPaused ? 'Resume auto-play' : 'Pause'}
                 >
                   {isPaused ? '▶' : '⏸'}
+                </button>
+                <button
+                  type="button"
+                  className="recap-story-icon-btn recap-mobile-only"
+                  onClick={e => { e.stopPropagation(); setMode('dossier'); }}
+                  title="Switch to Dossier view"
+                  aria-label="Switch to Dossier view"
+                >
+                  📊
+                </button>
+                <button
+                  type="button"
+                  className="recap-story-icon-btn recap-mobile-only"
+                  onClick={e => { e.stopPropagation(); setShowShareModal(true); }}
+                  title="Share your Recap"
+                  aria-label="Share your Recap"
+                >
+                  ✨
+                </button>
+                <button
+                  type="button"
+                  className="recap-story-icon-btn recap-mobile-only"
+                  onClick={e => { e.stopPropagation(); navigate('/'); }}
+                  title="Close Recap"
+                  aria-label="Close Recap"
+                >
+                  ✕
                 </button>
               </div>
             </div>
@@ -697,8 +743,36 @@ export default function Recap({ voter, user }) {
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'center', color: 'var(--text3)', fontSize: 11 }}>
-                    Tap left/right to navigate · Click titles to inspect · Space to pause
+                  <div className="recap-story-hint">
+                    <span className="recap-desktop-only">Tap left/right to navigate · Click titles to inspect · Space to pause</span>
+                    <div className="recap-mobile-story-bar recap-mobile-only" onClick={e => e.stopPropagation()}>
+                      <select
+                        className="recap-mobile-select"
+                        value={year}
+                        onChange={e => setYear(e.target.value)}
+                        aria-label="Select Year"
+                      >
+                        {(data?.availableYears || ['2026', 'all']).map(y => (
+                          <option key={y} value={y}>{y === 'all' ? 'All-Time' : y}</option>
+                        ))}
+                      </select>
+                      <div className="recap-mobile-scope-toggle">
+                        <button
+                          type="button"
+                          className={`recap-mobile-scope-btn ${scope === 'mn' ? 'active' : ''}`}
+                          onClick={() => setScope('mn')}
+                        >
+                          🍿 MN
+                        </button>
+                        <button
+                          type="button"
+                          className={`recap-mobile-scope-btn ${scope === 'all' ? 'active' : ''}`}
+                          onClick={() => setScope('all')}
+                        >
+                          🌐 All
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               );

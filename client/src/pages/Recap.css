@@ -181,6 +181,8 @@
   display: flex;
   flex-direction: column;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Progress Bars */
@@ -254,6 +256,8 @@
   cursor: pointer;
   font-size: 13px;
   transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
 }
 
 .recap-story-icon-btn:hover {
@@ -268,6 +272,18 @@
   width: 38%;
   z-index: 15;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  background: transparent;
+}
+
+.recap-tap-zone:focus,
+.recap-tap-zone:active {
+  outline: none;
+  background: transparent;
 }
 
 .recap-tap-left { left: 0; }
@@ -994,18 +1010,265 @@
   gap: 12px;
 }
 
-@media (max-width: 640px) {
+.recap-mobile-only {
+  display: none !important;
+}
+
+.recap-story-hint {
+  text-align: center;
+  color: var(--text3);
+  font-size: 11px;
+}
+
+.recap-page button,
+.recap-page [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.recap-page button:focus:not(:focus-visible),
+.recap-page [role="button"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  .recap-mobile-only {
+    display: inline-flex !important;
+  }
+
+  .recap-desktop-only {
+    display: none !important;
+  }
+
   .recap-page {
-    padding: 16px 12px 80px 12px;
+    padding: 12px 12px calc(76px + env(safe-area-inset-bottom, 0px)) 12px;
   }
+
+  /* Compact Dossier Toolbar on mobile */
+  .recap-toolbar {
+    padding: 12px 14px;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .recap-toolbar-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .recap-brand {
+    font-size: 15px;
+    gap: 6px;
+  }
+
+  .recap-club-badge {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  .recap-toolbar-controls {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .recap-select {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .recap-segmented {
+    padding: 2px;
+  }
+
+  .recap-segment-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .recap-share-btn {
+    padding: 5px 11px;
+    font-size: 11.5px;
+  }
+
+  /* Dossier responsive layout */
   .recap-hero {
-    padding: 24px 20px;
+    padding: 20px 16px;
+    gap: 14px;
   }
+
   .recap-hero-left h1 {
-    font-size: 26px;
+    font-size: 22px;
   }
-  .recap-story-stage {
-    height: 640px;
-    border-radius: 20px;
+
+  .recap-hero-desc {
+    font-size: 13px;
+  }
+
+  .recap-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .recap-metric-card {
+    padding: 14px 12px;
+  }
+
+  .recap-metric-value {
+    font-size: 24px;
+  }
+
+  .recap-superlatives-grid,
+  .recap-voters-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .recap-super-card,
+  .recap-voter-card {
+    padding: 16px;
+  }
+
+  .recap-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  /* Full-Screen Story Mode on Mobile */
+  .recap-page.recap-story-fullscreen {
+    padding: 0;
+    min-height: 0;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-toolbar,
+  .recap-page.recap-story-fullscreen .recap-story-controls {
+    display: none;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-story-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    padding: 0;
+    margin: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: #0d1117;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-story-stage {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-story-bars {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px 12px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-story-header {
+    padding: calc(22px + env(safe-area-inset-top, 0px)) 14px 8px 14px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-story-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-tap-zone {
+    top: calc(68px + env(safe-area-inset-top, 0px));
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    width: 42%;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide {
+    padding: 6px 18px calc(16px + env(safe-area-inset-bottom, 0px)) 18px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-top {
+    margin-top: 2px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-headline {
+    font-size: 24px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-card {
+    padding: 20px 16px;
+    border-radius: 18px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-big-icon {
+    font-size: 44px;
+    margin-bottom: 10px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-title {
+    font-size: 20px;
+  }
+
+  .recap-page.recap-story-fullscreen .recap-slide-stat-num {
+    font-size: 46px;
+  }
+
+  .recap-mobile-story-bar {
+    pointer-events: auto;
+    position: relative;
+    z-index: 30;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 4px 8px;
+  }
+
+  .recap-mobile-select {
+    background: transparent;
+    color: #fff;
+    border: none;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 4px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .recap-mobile-select option {
+    background: #161b22;
+    color: #fff;
+  }
+
+  .recap-mobile-scope-toggle {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .recap-mobile-scope-btn {
+    background: transparent;
+    border: none;
+    color: var(--text3);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .recap-mobile-scope-btn.active {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
   }
 }
