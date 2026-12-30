@@ -501,8 +501,9 @@ router.post('/', ah(async (req, res) => {
   if (mn || watchlist) {
     try {
       await db.run(
-        'INSERT OR REPLACE INTO group_movie_status (group_id, movie_id, mn, watchlist) VALUES (?, ?, ?, ?)',
-        groupId, lastInsertRowid, mn ? 1 : 0, watchlist ? 1 : 0
+        `INSERT OR REPLACE INTO group_movie_status (group_id, movie_id, mn, watchlist, mn_added_at)
+         VALUES (?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END)`,
+        groupId, lastInsertRowid, mn ? 1 : 0, watchlist ? 1 : 0, mn ? 1 : 0
       );
     } catch (_) {}
   }
@@ -692,12 +693,17 @@ router.patch('/:id', ah(async (req, res) => {
       const nextMn = mn !== undefined ? (mn ? 1 : 0) : null;
       const nextWl = watchlist !== undefined ? (watchlist ? 1 : 0) : null;
       await db.run(`
-        INSERT INTO group_movie_status (group_id, movie_id, mn, watchlist)
-        VALUES (?, ?, COALESCE(?, 0), COALESCE(?, 0))
+        INSERT INTO group_movie_status (group_id, movie_id, mn, watchlist, mn_added_at)
+        VALUES (?, ?, COALESCE(?, 0), COALESCE(?, 0), CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END)
         ON CONFLICT(group_id, movie_id) DO UPDATE SET
           mn = CASE WHEN ? IS NOT NULL THEN ? ELSE group_movie_status.mn END,
+          mn_added_at = CASE
+            WHEN ? = 1 AND group_movie_status.mn = 0 THEN datetime('now')
+            WHEN ? = 0 THEN NULL
+            ELSE group_movie_status.mn_added_at
+          END,
           watchlist = CASE WHEN ? IS NOT NULL THEN ? ELSE group_movie_status.watchlist END
-      `, groupId, id, nextMn, nextWl, nextMn, nextMn, nextWl, nextWl);
+      `, groupId, id, nextMn, nextWl, nextMn, nextMn, nextMn, nextMn, nextMn, nextWl, nextWl);
 
       if (watchlist === false) {
         await db.run('DELETE FROM group_watchlist_votes WHERE group_id = ? AND movie_id = ?', groupId, id);

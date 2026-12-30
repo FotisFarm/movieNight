@@ -96,12 +96,25 @@ router.get('/', async (req, res) => {
       });
     }
 
-    // 1. Fetch group movie statuses
-    const moviesWithStatus = await db.all(`
-      SELECT m.*, COALESCE(gms.mn, CASE WHEN ? = 1 THEN m.mn ELSE 0 END) AS group_mn
-      FROM movies m
-      LEFT JOIN group_movie_status gms ON gms.movie_id = m.id AND gms.group_id = ?
-    `, group.id, group.id);
+    // 1. Fetch group movie statuses (including mn_added_at if present)
+    let moviesWithStatus;
+    try {
+      moviesWithStatus = await db.all(`
+        SELECT m.*,
+               COALESCE(gms.mn, CASE WHEN ? = 1 THEN m.mn ELSE 0 END) AS group_mn,
+               gms.mn_added_at AS mn_added_at
+        FROM movies m
+        LEFT JOIN group_movie_status gms ON gms.movie_id = m.id AND gms.group_id = ?
+      `, group.id, group.id);
+    } catch (_) {
+      moviesWithStatus = await db.all(`
+        SELECT m.*,
+               COALESCE(gms.mn, CASE WHEN ? = 1 THEN m.mn ELSE 0 END) AS group_mn,
+               NULL AS mn_added_at
+        FROM movies m
+        LEFT JOIN group_movie_status gms ON gms.movie_id = m.id AND gms.group_id = ?
+      `, group.id, group.id);
+    }
 
     const movieMap = new Map(moviesWithStatus.map(m => [m.id, m]));
 
@@ -128,37 +141,77 @@ router.get('/', async (req, res) => {
         WHERE voter IN (${voterPlaceholders}) AND rank IS NOT NULL
       `, ...groupVoters);
     } else {
-      // Specific year: strictly use (movie_id, voter) ratings logged in that year,
-      // excluding the June 2026 pre-app spreadsheet bulk-import backfill so pre-app
-      // years don't inflate 2026 (they remain included under "All-Time").
-      const historyRows = await db.all(`
+      // Specific year: only count FIRST-TIME ratings in that year (so later edits
+      // to pre-app or earlier-year scores never pull old films into the year),
+      // excluding the June 2026 pre-app bulk-import backfill. Also include films
+      // newly marked as Movie Nights (mn_added_at) during that year.
+      const allHistoryRows = await db.all(`
         SELECT movie_id, voter, kind, score, rank, source, changed_at
         FROM rating_history
-        WHERE strftime('%Y', changed_at) = ?
-          AND voter IN (${voterPlaceholders})
-          AND NOT (source = 'backfill' AND changed_at < '2026-07-01')
+        WHERE voter IN (${voterPlaceholders})
+          AND ((kind = 'score' AND score IS NOT NULL) OR (kind = 'top10' AND rank IS NOT NULL))
         ORDER BY changed_at ASC, id ASC
-      `, year, ...groupVoters);
+      `, ...groupVoters);
 
       if (year === '2026') {
-        timeframeNote = 'Post-launch 2026 activity (Jul–Dec 2026, excluding pre-app bulk import)';
+        timeframeNote = 'New ratings & screenings since app launch (Jul–Dec 2026, excluding edits to pre-app scores)';
       }
 
-      const touchedScorePairs = new Set();
-      for (const h of historyRows) {
-        if (h.kind === 'score' && h.score != null) {
-          touchedScorePairs.add(`${h.movie_id}|${h.voter}`);
-        } else if (h.kind === 'top10' && h.rank != null) {
-          top10Rows.push({ movie_id: h.movie_id, voter: h.voter, rank: h.rank });
+      const firstScoreByPair = new Map();
+      const firstTop10ByPair = new Map();
+      const latestTop10InYear = new Map();
+
+      for (const h of allHistoryRows) {
+        const key = `${h.movie_id}|${h.voter}`;
+        if (h.kind === 'score') {
+          if (!firstScoreByPair.has(key)) {
+            firstScoreByPair.set(key, { changed_at: h.changed_at, source: h.source });
+          }
+        } else if (h.kind === 'top10') {
+          if (!firstTop10ByPair.has(key)) {
+            firstTop10ByPair.set(key, { changed_at: h.changed_at, source: h.source });
+          }
+          if (h.changed_at && h.changed_at.startsWith(year)) {
+            latestTop10InYear.set(key, h.rank);
+          }
         }
       }
 
-      if (touchedScorePairs.size > 0) {
+      const isPreAppBackfill = (info) => info.source === 'backfill' && info.changed_at < '2026-07-01';
+
+      const newScorePairsInYear = new Set();
+      for (const [key, info] of firstScoreByPair.entries()) {
+        if (info.changed_at && info.changed_at.startsWith(year) && !isPreAppBackfill(info)) {
+          newScorePairsInYear.add(key);
+        }
+      }
+
+      for (const [key, info] of firstTop10ByPair.entries()) {
+        if (info.changed_at && info.changed_at.startsWith(year) && !isPreAppBackfill(info)) {
+          const [midStr, v] = key.split('|');
+          top10Rows.push({
+            movie_id: Number(midStr),
+            voter: v,
+            rank: latestTop10InYear.get(key) ?? 1,
+          });
+        }
+      }
+
+      const mnAddedInYearIds = new Set(
+        moviesWithStatus
+          .filter(m => m.group_mn > 0 && m.mn_added_at && String(m.mn_added_at).startsWith(year))
+          .map(m => m.id)
+      );
+
+      if (newScorePairsInYear.size > 0 || mnAddedInYearIds.size > 0) {
         const currentRatings = await db.all(`
           SELECT movie_id, voter, score FROM ratings
           WHERE voter IN (${voterPlaceholders}) AND score IS NOT NULL
         `, ...groupVoters);
-        ratingsRows = currentRatings.filter(r => touchedScorePairs.has(`${r.movie_id}|${r.voter}`));
+        ratingsRows = currentRatings.filter(r =>
+          newScorePairsInYear.has(`${r.movie_id}|${r.voter}`) ||
+          (scope === 'mn' && mnAddedInYearIds.has(r.movie_id))
+        );
       }
     }
 
