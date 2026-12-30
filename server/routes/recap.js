@@ -466,17 +466,18 @@ router.get('/', async (req, res) => {
       }
       const mad = devCount > 0 ? (totalDev / devCount) : 0;
 
-      // Pairwise dynamics: find Soulmate & Rival (guaranteed distinct people)
+      // Pairwise dynamics: find Soulmate & Rival symmetrically across all eligible films in this timeframe
+      const vFullScores = fullVoterMap.get(v) || vMovieScores;
       const pairs = [];
       for (const v2 of groupVoters) {
         if (v === v2) continue;
         const v2Scores = fullVoterMap.get(v2);
         if (!v2Scores) continue;
 
-        const commonIds = [...vMovieScores.keys()].filter(id => v2Scores.has(id));
+        const commonIds = [...vFullScores.keys()].filter(id => v2Scores.has(id));
         if (commonIds.length < 3) continue;
 
-        const pDiff = commonIds.reduce((sum, id) => sum + Math.abs(vMovieScores.get(id) - v2Scores.get(id)), 0) / commonIds.length;
+        const pDiff = commonIds.reduce((sum, id) => sum + Math.abs(vFullScores.get(id) - v2Scores.get(id)), 0) / commonIds.length;
         pairs.push({ voter: v2, meanDiff: round(pDiff, 2), commonCount: commonIds.length });
       }
 
