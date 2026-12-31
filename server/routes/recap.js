@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { rankBonus } = require('../scoring');
 
 function round(val, decimals = 1) {
   if (val == null || isNaN(val)) return null;
@@ -44,6 +45,9 @@ function formatMovieStat(m) {
     voterCount: m.voterCount,
     count: m.voterCount,
     meanScore: round(m.meanScore, 1),
+    rawMeanScore: round(m.meanScore, 2),
+    fairBoosted: m.fairBoosted != null ? round(m.fairBoosted, 2) : round(m.meanScore, 2),
+    boost: m.boost != null ? round(m.boost, 2) : 0,
     stdDev: round(m.stdDev, 2),
     diff: delta,
     delta: delta,
@@ -309,6 +313,18 @@ router.get('/', async (req, res) => {
       });
     }
 
+    // Fetch core voters' Top-10 picks for Official Rankings token boosts (fairBoosted)
+    const coreVoters = (group.voters && group.voters.length > 0) ? group.voters : groupVoters;
+    const corePlaceholders = coreVoters.map(() => '?').join(',');
+    const coreTop3Rows = await db.all(`
+      SELECT movie_id, voter, rank FROM top3
+      WHERE voter IN (${corePlaceholders}) AND rank IS NOT NULL
+    `, ...coreVoters);
+    const boostByMovie = new Map();
+    for (const t of coreTop3Rows) {
+      boostByMovie.set(t.movie_id, (boostByMovie.get(t.movie_id) || 0) + rankBonus(Number(t.rank)));
+    }
+
     // Compute stats per movie
     const movieStats = [];
     const movieRatingsMap = new Map();
@@ -330,6 +346,8 @@ router.get('/', async (req, res) => {
       const scores = data.ratings.map(r => r.score);
       const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
       const sd = stdDev(scores);
+      const boost = boostByMovie.get(id) || 0;
+      const fairBoosted = Math.round(Math.min(10, mean + boost) * 100) / 100;
 
       movieStats.push({
         id,
@@ -343,6 +361,8 @@ router.get('/', async (req, res) => {
         imdb_rating: m.imdb_rating,
         voterCount: scores.length,
         meanScore: mean,
+        boost,
+        fairBoosted,
         stdDev: sd,
         ratings: data.ratings,
         ratingsDict: Object.fromEntries(data.ratings.map(r => [r.voter, r.score])),
@@ -355,8 +375,13 @@ router.get('/', async (req, res) => {
       (!qualifiedMovieIds || qualifiedMovieIds.has(m.id))
     );
 
-    // 1. Film of the Year
-    const byScore = [...qualifiedMovies].sort((a, b) => b.meanScore - a.meanScore || b.voterCount - a.voterCount);
+    // 1. Film of the Year / All-Time Champion — matches Official Rankings (fairBoosted + n -> boost -> oldest year)
+    const byScore = [...qualifiedMovies].sort((a, b) =>
+      b.fairBoosted - a.fairBoosted
+      || b.voterCount - a.voterCount
+      || b.boost - a.boost
+      || (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999)
+    );
     const rawFilmOfTheYear = byScore[0] || movieStats[0] || null;
 
     // 2. Civil War (highest stdDev, tiebreak by more voters)
@@ -546,22 +571,35 @@ router.get('/', async (req, res) => {
       }
     }
 
-    // Top Directors of the year
+    // Directors: both Most Watched (Wrapped style) and Highest-Rated (Official Rankings fairBoosted avg)
     const directorMap = new Map();
     for (const ms of movieStats) {
       if (ms.director) {
         const d = ms.director.trim();
-        if (!directorMap.has(d)) directorMap.set(d, { count: 0, totalScore: 0, movieIds: [] });
+        if (!directorMap.has(d)) directorMap.set(d, { count: 0, totalFairScore: 0, totalRawScore: 0, movieIds: [] });
         const cur = directorMap.get(d);
         cur.count++;
-        cur.totalScore += ms.meanScore;
+        cur.totalFairScore += ms.fairBoosted;
+        cur.totalRawScore += ms.meanScore;
         cur.movieIds.push(ms.id);
       }
     }
-    const topDirectors = [...directorMap.entries()]
+    const eligibleDirectors = [...directorMap.entries()]
       .filter(([_, d]) => d.count >= 2)
-      .map(([name, d]) => ({ name, count: d.count, avgScore: round(d.totalScore / d.count, 2), movieIds: d.movieIds }))
+      .map(([name, d]) => ({
+        name,
+        count: d.count,
+        avgScore: round(d.totalFairScore / d.count, 2),
+        rawAvgScore: round(d.totalRawScore / d.count, 2),
+        movieIds: d.movieIds,
+      }));
+
+    const topDirectors = [...eligibleDirectors]
       .sort((a, b) => b.count - a.count || b.avgScore - a.avgScore)
+      .slice(0, 5);
+
+    const topRatedDirectors = [...eligibleDirectors]
+      .sort((a, b) => b.avgScore - a.avgScore || b.count - a.count)
       .slice(0, 5);
 
     res.json({
@@ -588,6 +626,7 @@ router.get('/', async (req, res) => {
         marathon,
         sprint,
         topDirectors,
+        topRatedDirectors,
         scopedMovieIds: movieStats.map(m => m.id),
       },
       voters: voterSummaries,

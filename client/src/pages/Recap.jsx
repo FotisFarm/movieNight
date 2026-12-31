@@ -107,12 +107,14 @@ export default function Recap({ voter, user }) {
       bottomPill: `${gs.totalScreenHours} Screen Hours · Group Avg ${gs.groupMeanScore}`,
     });
 
-    // 2. Film of the Year
+    // 2. Film of the Year / All-Time Champion
     if (gs.filmOfTheYear) {
+      const fotyScore = gs.filmOfTheYear.fairBoosted ?? gs.filmOfTheYear.meanScore;
+      const boostNote = gs.filmOfTheYear.boost > 0 ? ` · +${gs.filmOfTheYear.boost} boost` : '';
       slides.push({
         id: 'film_of_year',
         tagline: 'The Crowning Achievement',
-        headline: 'Film of the Year',
+        headline: data.year === 'all' ? 'Film of All-Time' : 'Film of the Year',
         pill: '🏆 Champion',
         icon: '👑',
         title: `${gs.filmOfTheYear.title} (${gs.filmOfTheYear.year || ''})`,
@@ -120,8 +122,8 @@ export default function Recap({ voter, user }) {
         movieId: gs.filmOfTheYear.id,
         subDirectorName: gs.filmOfTheYear.director || null,
         subDirectorMovieIds: gs.scopedMovieIds || null,
-        statNum: String(gs.filmOfTheYear.meanScore),
-        statLabel: `Highest Consensus Score (${gs.filmOfTheYear.voterCount ?? gs.filmOfTheYear.count} votes)`,
+        statNum: String(fotyScore),
+        statLabel: `Official Fair Score (${gs.filmOfTheYear.voterCount ?? gs.filmOfTheYear.count} votes${boostNote})`,
         backdropUrl: gs.filmOfTheYear.backdropUrl || gs.filmOfTheYear.posterUrl,
       });
     }
@@ -215,21 +217,39 @@ export default function Recap({ voter, user }) {
       });
     }
 
-    // 8. Director of the Year
+    // 8a. Most Watched Director
     if (gs.topDirectors && gs.topDirectors.length > 0) {
-      const topDir = gs.topDirectors[0];
+      const mostDir = gs.topDirectors[0];
       slides.push({
-        id: 'top_director',
-        tagline: 'Master of Cinema',
-        headline: 'Director of the Year',
-        pill: '🎬 Filmmaker',
+        id: 'top_director_watched',
+        tagline: 'Most Featured Filmmaker',
+        headline: 'Most Watched Director',
+        pill: '🎬 Most Watched',
         icon: '🎥',
-        title: topDir.name,
-        directorName: topDir.name,
-        directorMovieIds: topDir.movieIds || gs.scopedMovieIds || null,
-        sub: `${topDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
-        statNum: String(topDir.avgScore),
-        statLabel: `Average Room Score over ${topDir.count} films`,
+        title: mostDir.name,
+        directorName: mostDir.name,
+        directorMovieIds: mostDir.movieIds || gs.scopedMovieIds || null,
+        sub: `${mostDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
+        statNum: String(mostDir.count),
+        statLabel: `Films Watched · Fair Avg ${mostDir.avgScore}`,
+      });
+    }
+
+    // 8b. Highest-Rated Director (Official Rankings fairBoosted avg)
+    if (gs.topRatedDirectors && gs.topRatedDirectors.length > 0) {
+      const bestDir = gs.topRatedDirectors[0];
+      slides.push({
+        id: 'top_director_rated',
+        tagline: 'Master of Cinema',
+        headline: 'Highest-Rated Director',
+        pill: '🏆 Top Rated',
+        icon: '🏆',
+        title: bestDir.name,
+        directorName: bestDir.name,
+        directorMovieIds: bestDir.movieIds || gs.scopedMovieIds || null,
+        sub: `${bestDir.count} ${scope === 'mn' ? 'Movie Nights' : 'Films'} ${data.year === 'all' ? 'All-Time' : `in ${data.year}`}`,
+        statNum: String(bestDir.avgScore),
+        statLabel: `Official Fair Avg over ${bestDir.count} films`,
       });
     }
 
@@ -366,7 +386,7 @@ export default function Recap({ voter, user }) {
     text += `📽️ ${scope === 'mn' ? 'Movie Nights' : 'Films'}: ${gs.totalFilms} films (${gs.totalScreenHours} hours)\n`;
     text += `⭐ Group Average Score: ${gs.groupMeanScore}/10\n\n`;
     if (gs.filmOfTheYear) {
-      text += `👑 Film of the Year: ${gs.filmOfTheYear.title} (${gs.filmOfTheYear.meanScore}/10)\n`;
+      text += `👑 ${data.year === 'all' ? 'Film of All-Time' : 'Film of the Year'}: ${gs.filmOfTheYear.title} (${gs.filmOfTheYear.fairBoosted ?? gs.filmOfTheYear.meanScore}/10)\n`;
     }
     if (gs.civilWar) {
       text += `⚔️ Civil War: ${gs.civilWar.title} (±${gs.civilWar.stdDev})\n`;
@@ -865,11 +885,11 @@ export default function Recap({ voter, user }) {
               onKeyDown={data.groupStats.filmOfTheYear?.id ? e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.filmOfTheYear.id) : undefined}
               title={data.groupStats.filmOfTheYear?.id ? 'Open movie details' : undefined}
             >
-              <div className="recap-metric-title">👑 Film of Year</div>
+              <div className="recap-metric-title">👑 {data.year === 'all' ? 'All-Time #1' : 'Film of Year'}</div>
               <div className="recap-metric-value" style={{ fontSize: 20, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {data.groupStats.filmOfTheYear?.title || 'None'}
               </div>
-              <div className="recap-metric-sub">Avg {data.groupStats.filmOfTheYear?.meanScore || '0'}/10</div>
+              <div className="recap-metric-sub">Fair {data.groupStats.filmOfTheYear?.fairBoosted ?? data.groupStats.filmOfTheYear?.meanScore ?? '0'}/10</div>
             </div>
           </div>
 
@@ -894,7 +914,7 @@ export default function Recap({ voter, user }) {
                   onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.filmOfTheYear.id)}
                   title="Open movie details"
                 >
-                  <div className="recap-super-tag gold">👑 Film of the Year</div>
+                  <div className="recap-super-tag gold">👑 {data.year === 'all' ? 'Film of All-Time' : 'Film of the Year'}</div>
                   <div className="recap-super-title">{data.groupStats.filmOfTheYear.title} ({data.groupStats.filmOfTheYear.year || ''})</div>
                   <div className="recap-super-meta">
                     Dir.{' '}
@@ -910,8 +930,10 @@ export default function Recap({ voter, user }) {
                     ) : 'Unknown'}
                   </div>
                   <div className="recap-super-stat-row">
-                    <span style={{ color: 'var(--text3)' }}>Consensus Average</span>
-                    <strong style={{ color: 'var(--gold)' }}>{data.groupStats.filmOfTheYear.meanScore} / 10</strong>
+                    <span style={{ color: 'var(--text3)' }}>
+                      Official Fair Score{data.groupStats.filmOfTheYear.boost > 0 ? ` (+${data.groupStats.filmOfTheYear.boost} boost)` : ''}
+                    </span>
+                    <strong style={{ color: 'var(--gold)' }}>{data.groupStats.filmOfTheYear.fairBoosted ?? data.groupStats.filmOfTheYear.meanScore} / 10</strong>
                   </div>
                 </div>
               )}
@@ -1002,10 +1024,10 @@ export default function Recap({ voter, user }) {
                 </div>
               )}
 
-              {/* Top Directors List */}
+              {/* Most Watched Directors List */}
               {data.groupStats.topDirectors && data.groupStats.topDirectors.length > 0 && (
                 <div className="recap-super-card">
-                  <div className="recap-super-tag blue">🎬 Top Directors</div>
+                  <div className="recap-super-tag blue">🎬 Most Watched Directors</div>
                   <div className="recap-directors-list">
                     {data.groupStats.topDirectors.map((d, i) => (
                       <button
@@ -1018,6 +1040,30 @@ export default function Recap({ voter, user }) {
                         <span>{i + 1}. {d.name} ({d.count} films)</span>
                         <span className="recap-director-row-right">
                           <strong>{d.avgScore}</strong>
+                          <span className="recap-row-arrow">↗</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Highest-Rated Directors List (Official Rankings Fair Avg) */}
+              {data.groupStats.topRatedDirectors && data.groupStats.topRatedDirectors.length > 0 && (
+                <div className="recap-super-card">
+                  <div className="recap-super-tag gold">🏆 Highest-Rated Directors</div>
+                  <div className="recap-directors-list">
+                    {data.groupStats.topRatedDirectors.map((d, i) => (
+                      <button
+                        key={d.name}
+                        type="button"
+                        className="recap-director-row recap-director-row-clickable"
+                        onClick={() => openDirectorModal(d.name, d.movieIds || data.groupStats.scopedMovieIds || null)}
+                        title={`View films directed by ${d.name} in this recap`}
+                      >
+                        <span>{i + 1}. {d.name} ({d.count} films)</span>
+                        <span className="recap-director-row-right">
+                          <strong style={{ color: 'var(--gold)' }}>{d.avgScore}</strong>
                           <span className="recap-row-arrow">↗</span>
                         </span>
                       </button>
@@ -1166,9 +1212,9 @@ export default function Recap({ voter, user }) {
 
               {data?.groupStats?.filmOfTheYear && (
                 <div>
-                  <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>Film of the Year</div>
+                  <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>{data?.year === 'all' ? 'Film of All-Time' : 'Film of the Year'}</div>
                   <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>
-                    👑 {data.groupStats.filmOfTheYear.title} ({data.groupStats.filmOfTheYear.meanScore}/10)
+                    👑 {data.groupStats.filmOfTheYear.title} ({data.groupStats.filmOfTheYear.fairBoosted ?? data.groupStats.filmOfTheYear.meanScore}/10)
                   </div>
                 </div>
               )}
