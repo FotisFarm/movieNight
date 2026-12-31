@@ -345,6 +345,8 @@ export default function Recap({ voter, user }) {
     if (currentSlideIndex < storySlides.length - 1) {
       setCurrentSlideIndex(i => i + 1);
       setProgress(0);
+    } else {
+      navigate('/');
     }
   };
 
@@ -796,9 +798,8 @@ export default function Recap({ voter, user }) {
               type="button"
               className="recap-btn-subtle"
               onClick={goToNextSlide}
-              disabled={currentSlideIndex === storySlides.length - 1}
             >
-              Next →
+              {currentSlideIndex === storySlides.length - 1 ? 'Exit ✕' : 'Next →'}
             </button>
           </div>
         </div>
