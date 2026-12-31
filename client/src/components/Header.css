@@ -462,13 +462,14 @@ button.nav-link {
   /* Compact, clean top header */
   .header-inner {
     height: 50px;
-    padding: 0 12px;
+    padding: 0 10px;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
   }
 
   .logo {
-    font-size: 15px;
+    font-size: 13.5px;
+    gap: 5px;
     flex-shrink: 0;
   }
 
@@ -486,6 +487,7 @@ button.nav-link {
     gap: 4px;
     margin-left: auto;
     min-width: 0;
+    flex-shrink: 1;
   }
 
   /* Completely hide HAL Eye on mobile devices */
@@ -498,9 +500,11 @@ button.nav-link {
     font-size: 13px !important;
     line-height: 1 !important;
     min-height: 28px;
+    min-width: 28px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
   }
 
   .admin-nav-label {
@@ -508,14 +512,20 @@ button.nav-link {
   }
 
   .group-badge-btn {
-    max-width: 110px;
+    max-width: 80px;
     padding: 2px 6px;
-    font-size: 11px;
-    gap: 3px;
+    font-size: 10.5px;
+    gap: 2px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .group-badge-icon {
+    display: none;
   }
 
   .group-badge-name {
-    max-width: 65px;
+    max-width: 58px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -530,6 +540,12 @@ button.nav-link {
   .mobile-user-group {
     display: flex !important;
     align-items: center;
+    flex-shrink: 0;
+  }
+
+  .mobile-avatar-circle {
+    width: 30px !important;
+    height: 30px !important;
   }
 
   /* ── 5-Tab Mobile Bottom Navigation Bar ── */
@@ -1179,18 +1195,23 @@ button.nav-link {
   border-color: rgba(0, 0, 0, 0.35);
 }
 
+.recap-nav-short {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .recap-nav-btn {
-    padding: 3px 8px;
+    padding: 3px 7px;
     font-size: 11px;
-    gap: 4px;
-    border-radius: 16px;
-    max-width: 130px;
+    gap: 3px;
+    border-radius: 14px;
+    flex-shrink: 0;
+    height: 28px;
   }
   .recap-nav-text {
-    max-width: 85px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none;
+  }
+  .recap-nav-short {
+    display: inline;
   }
 }

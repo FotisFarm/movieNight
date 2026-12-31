@@ -207,7 +207,7 @@ function GroupDropdown({ activeGroup, groups = [], onSwitchGroup, isAdmin }) {
         title={canSwitch ? `Switch Movie Club (Current: ${activeGroup.name})` : activeGroup.name}
         style={{ cursor: canSwitch ? 'pointer' : 'default' }}
       >
-        <span>🎬</span>
+        <span className="group-badge-icon">🎬</span>
         <span className="group-badge-name">{shortName}</span>
         {canSwitch && <span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>}
       </button>
@@ -937,6 +937,7 @@ export default function Header({ voter, user, activeGroup, groups = [], onSwitch
               >
                 <span className="recap-nav-icon">{recapInfo.icon}</span>
                 <span className="recap-nav-text">{recapInfo.label}</span>
+                <span className="recap-nav-short">{recap?.year && recap.year !== 'all' ? recap.year : 'Wrap'}</span>
               </NavLink>
             )}
             {isAdmin && (
