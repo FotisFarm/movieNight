@@ -1178,10 +1178,14 @@ export default function Admin() {
           {/* Stats Overview */}
           <div className="admin-stats-overview">
             <div className="admin-stat-card">
-              <div className="admin-stat-label">Daily Scheduler</div>
+              <div className="admin-stat-label">Sync Scheduler</div>
               <div className="admin-stat-value" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ color: syncData?.sync?.isRunning ? 'var(--gold)' : 'var(--green)', fontSize: 16 }}>●</span>
-                {syncData?.sync?.isRunning ? 'Syncing...' : 'Active (24h)'}
+                <span style={{ color: syncData?.sync?.isRunning ? 'var(--gold)' : (syncData?.sync?.config?.autoSchedulerEnabled ? 'var(--green)' : 'var(--text3)'), fontSize: 16 }}>
+                  {syncData?.sync?.isRunning || syncData?.sync?.config?.autoSchedulerEnabled ? '●' : '○'}
+                </span>
+                {syncData?.sync?.isRunning
+                  ? 'Syncing...'
+                  : (syncData?.sync?.config?.autoSchedulerEnabled ? 'Active (24h)' : 'Manual Only')}
               </div>
               <div className="admin-stat-sub">
                 {syncData?.sync?.isRunning

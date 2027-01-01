@@ -1096,6 +1096,41 @@
   color: var(--text);
 }
 
+.movie-awards-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: rgba(232, 197, 71, 0.07);
+  border: 1px solid rgba(232, 197, 71, 0.25);
+}
+
+.movie-awards-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.movie-awards-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gold);
+}
+
+.movie-awards-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
 /* ── Country / Language / Studios / Box Office Chips ── */
 .movie-meta-chips {
   display: flex;

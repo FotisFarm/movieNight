@@ -187,3 +187,157 @@ export function formatMoney(amount) {
   if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
   return `$${n}`;
 }
+
+/**
+ * Parses MDBList's run-on awards summary string into clean, unambiguous
+ * `wins` and `nominations` lists — clearly separating Oscars from other awards.
+ *
+ * Example input:
+ *   "Won: Best Achievement in Cinematography (Oscars, 2020). Plus 2 more Oscars, 7 Oscar nominations, 9 wins & 3 nominations."
+ * Output:
+ *   {
+ *     wins: ["3 Oscars (2020 — incl. Best Achievement in Cinematography)", "9 other awards"],
+ *     nominations: ["10 Oscars (3 won)", "3 other awards"]
+ *   }
+ */
+export function parseAwards(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text) return null;
+
+  const wins = [];
+  const nominations = [];
+
+  // Split into sentences (period followed by space or end)
+  const sentences = text.split(/\.\s*/).map(s => s.trim()).filter(Boolean);
+
+  let oscarWinFeatured = [];   // e.g. [{ label: 'Best Picture', year: '1973' }]
+  let oscarNomFeatured = [];   // e.g. [{ label: 'Best Picture', year: '1995' }]
+  let otherWinFeatured = [];   // e.g. ['FIPRESCI Prize (Cannes, 1972)']
+  let otherNomFeatured = [];   // e.g. ["Palme d'Or (Cannes, 1972)"]
+
+  let extraOscarWins = 0;
+  let extraOscarNoms = 0;
+  let otherWinsCount = 0;
+  let otherNomsCount = 0;
+  let parsedAnything = false;
+
+  const parseAwardItem = (entry) => {
+    const m = entry.match(/^(.+?)\s*\((Oscars?)(?:,\s*(\d{4}))?\)$/i);
+    if (m) {
+      return { isOscar: true, label: m[1].trim(), year: m[3] || null, raw: entry };
+    }
+    return { isOscar: false, raw: entry };
+  };
+
+  for (const s of sentences) {
+    if (/^Won:\s*/i.test(s)) {
+      parsedAnything = true;
+      const items = s.replace(/^Won:\s*/i, '').split(/;\s*/).map(x => x.trim()).filter(Boolean);
+      for (const it of items) {
+        const parsed = parseAwardItem(it);
+        if (parsed.isOscar) oscarWinFeatured.push(parsed);
+        else otherWinFeatured.push(parsed.raw);
+      }
+      continue;
+    }
+
+    if (/^Nominated:\s*/i.test(s)) {
+      parsedAnything = true;
+      const items = s.replace(/^Nominated:\s*/i, '').split(/;\s*/).map(x => x.trim()).filter(Boolean);
+      for (const it of items) {
+        const parsed = parseAwardItem(it);
+        if (parsed.isOscar) oscarNomFeatured.push(parsed);
+        else otherNomFeatured.push(parsed.raw);
+      }
+      continue;
+    }
+
+    const simpleWonOscar = s.match(/^Won\s+(\d+)\s+Oscars?$/i);
+    if (simpleWonOscar) {
+      parsedAnything = true;
+      extraOscarWins += parseInt(simpleWonOscar[1], 10);
+      continue;
+    }
+
+    const simpleNomOscar = s.match(/^Nominated\s+for\s+(\d+)\s+Oscars?$/i);
+    if (simpleNomOscar) {
+      parsedAnything = true;
+      extraOscarNoms += parseInt(simpleNomOscar[1], 10);
+      continue;
+    }
+
+    // Trailing summary clauses: "Plus ...", "Another ...", or standalone counts
+    const body = s.replace(/^(?:Plus|Another)\s+/i, '');
+    const parts = body.split(/\s*(?:,|&|\band\b)\s*/i).map(p => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      let m;
+      if ((m = part.match(/^(\d+)\s+(?:more\s+)?Oscars?$/i))) {
+        extraOscarWins += parseInt(m[1], 10);
+        parsedAnything = true;
+      } else if ((m = part.match(/^(\d+)\s+(?:more\s+)?Oscar\s+nominations?$/i))) {
+        extraOscarNoms += parseInt(m[1], 10);
+        parsedAnything = true;
+      } else if ((m = part.match(/^(\d+)\s+(?:more\s+)?wins?$/i))) {
+        otherWinsCount += parseInt(m[1], 10);
+        parsedAnything = true;
+      } else if ((m = part.match(/^(\d+)\s+(?:more\s+)?nominations?$/i))) {
+        otherNomsCount += parseInt(m[1], 10);
+        parsedAnything = true;
+      }
+    }
+  }
+
+  if (!parsedAnything) {
+    return { wins: [], nominations: [], fallback: text };
+  }
+
+  const totalOscarWins = oscarWinFeatured.length + extraOscarWins;
+  const totalOscarNoms = totalOscarWins + oscarNomFeatured.length + extraOscarNoms;
+
+  // Build clean Wins list
+  if (totalOscarWins > 0) {
+    const first = oscarWinFeatured[0];
+    const unit = totalOscarWins === 1 ? 'Oscar' : 'Oscars';
+    if (first) {
+      const yearPart = first.year ? `${first.year} — ` : '';
+      const incl = totalOscarWins > 1 ? `incl. ${first.label}` : first.label;
+      wins.push(`${totalOscarWins} ${unit} (${yearPart}${incl})`);
+    } else {
+      wins.push(`${totalOscarWins} ${unit}`);
+    }
+  }
+  for (const w of otherWinFeatured) {
+    wins.push(w);
+  }
+  if (otherWinsCount > 0) {
+    const hasOtherFeatured = otherWinFeatured.length > 0;
+    const label = otherWinsCount === 1 ? 'other award' : 'other awards';
+    wins.push(hasOtherFeatured ? `+${otherWinsCount} ${label}` : `${otherWinsCount} ${label}`);
+  }
+
+  // Build clean Nominations list
+  if (totalOscarNoms > 0) {
+    const unit = totalOscarNoms === 1 ? 'Oscar' : 'Oscars';
+    const firstNom = oscarNomFeatured[0];
+    if (totalOscarWins > 0) {
+      nominations.push(`${totalOscarNoms} ${unit} (${totalOscarWins} won)`);
+    } else if (firstNom) {
+      const yearPart = firstNom.year ? `${firstNom.year} — ` : '';
+      const incl = totalOscarNoms > 1 ? `incl. ${firstNom.label}` : firstNom.label;
+      nominations.push(`${totalOscarNoms} ${unit} (${yearPart}${incl})`);
+    } else {
+      nominations.push(`${totalOscarNoms} ${unit}`);
+    }
+  }
+  for (const n of otherNomFeatured) {
+    nominations.push(n);
+  }
+  if (otherNomsCount > 0) {
+    const hasOtherFeatured = otherNomFeatured.length > 0;
+    const label = otherNomsCount === 1 ? 'other award' : 'other awards';
+    nominations.push(hasOtherFeatured ? `+${otherNomsCount} ${label}` : `${otherNomsCount} ${label}`);
+  }
+
+  return { wins, nominations, fallback: null };
+}

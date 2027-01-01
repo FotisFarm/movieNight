@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney } from '../utils';
+import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, parseAwards } from '../utils';
 import ReorderTop10Dialog from './ReorderTop10Dialog';
 import LetterboxdPill from './LetterboxdPill';
 import TrailerModal from './TrailerModal';
@@ -800,12 +800,38 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
 
                 {showDetails && (
                   <div className="movie-details-body">
-                    {movie.awards && (
-                      <div className="movie-awards-banner" title={movie.awards}>
-                        <span className="movie-awards-icon">🏆</span>
-                        <span className="movie-awards-text">{movie.awards}</span>
-                      </div>
-                    )}
+                    {movie.awards && (() => {
+                      const parsed = parseAwards(movie.awards);
+                      if (!parsed) return null;
+                      if (parsed.fallback) {
+                        return (
+                          <div className="movie-awards-banner">
+                            <span className="movie-awards-icon">🏆</span>
+                            <span className="movie-awards-text">{parsed.fallback}</span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="movie-awards-card">
+                          {parsed.wins.length > 0 && (
+                            <div className="movie-awards-group">
+                              <div className="movie-awards-label">🏆 Wins</div>
+                              <ul className="movie-awards-list">
+                                {parsed.wins.map((w, i) => <li key={i}>{w}</li>)}
+                              </ul>
+                            </div>
+                          )}
+                          {parsed.nominations.length > 0 && (
+                            <div className="movie-awards-group">
+                              <div className="movie-awards-label">📋 Nominations</div>
+                              <ul className="movie-awards-list">
+                                {parsed.nominations.map((n, i) => <li key={i}>{n}</li>)}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div className="movie-meta-chips">
                       {movie.country && (
                         <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
