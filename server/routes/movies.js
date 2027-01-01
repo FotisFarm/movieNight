@@ -187,8 +187,12 @@ async function enrichWikidataSeriesLinks(dossier, currentMovieId) {
   const attachLocal = (item) => {
     if (!item) return null;
     const local = item.imdb_id ? byImdb.get(String(item.imdb_id).trim()) : null;
+    const title = item.title || local?.title || null;
+    if (!title) return null;
     return {
       ...item,
+      title,
+      year: item.year || local?.year || null,
       localMovieId: local ? local.id : null,
       isCurrent: local ? local.id === currentMovieId : false,
     };
@@ -198,7 +202,7 @@ async function enrichWikidataSeriesLinks(dossier, currentMovieId) {
     ...dossier,
     follows: attachLocal(dossier.follows),
     followedBy: attachLocal(dossier.followedBy),
-    seriesMembers: (dossier.seriesMembers || []).map(attachLocal),
+    seriesMembers: (dossier.seriesMembers || []).map(attachLocal).filter(Boolean),
   };
 }
 

@@ -18,7 +18,7 @@ function awardPriority(label) {
   return 5;
 }
 
-function querySparql(sparql, timeoutMs = 10000) {
+function querySparql(sparql, timeoutMs = 10000, attempt = 0) {
   const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
   return new Promise((resolve) => {
     const req = https.get(url, {
@@ -27,6 +27,10 @@ function querySparql(sparql, timeoutMs = 10000) {
         'User-Agent': USER_AGENT,
       },
     }, (res) => {
+      if ((res.statusCode === 429 || res.statusCode === 503) && attempt < 1) {
+        res.resume();
+        return setTimeout(() => resolve(querySparql(sparql, timeoutMs, attempt + 1)), 900);
+      }
       if (res.statusCode !== 200) {
         res.resume();
         return resolve(null);
@@ -81,7 +85,7 @@ async function fetchWikidataFilmDossier(imdbId) {
   }
 
   const sparql = `
-    SELECT ?prop ?valLabel ?extraLabel ?imdb ?year WHERE {
+    SELECT DISTINCT ?prop ?valLabel ?extraLabel ?imdb ?year WHERE {
       ?film wdt:P345 "${cleanId}" .
       {
         ?film p:P166 ?stmt . ?stmt ps:P166 ?val .
@@ -102,16 +106,28 @@ async function fetchWikidataFilmDossier(imdbId) {
       } UNION {
         ?film wdt:P179 ?val . BIND("series" AS ?prop)
       } UNION {
-        ?film wdt:P155 ?val . OPTIONAL { ?val wdt:P345 ?imdb } OPTIONAL { ?val wdt:P577 ?pub . BIND(YEAR(?pub) AS ?year) } BIND("follows" AS ?prop)
+        { ?film wdt:P155 ?val } UNION { ?film p:P179 ?st . ?st pq:P155 ?val }
+        OPTIONAL { ?val wdt:P345 ?imdb }
+        BIND("follows" AS ?prop)
       } UNION {
-        ?film wdt:P156 ?val . OPTIONAL { ?val wdt:P345 ?imdb } OPTIONAL { ?val wdt:P577 ?pub . BIND(YEAR(?pub) AS ?year) } BIND("followedBy" AS ?prop)
+        { ?film wdt:P156 ?val } UNION { ?film p:P179 ?st . ?st pq:P156 ?val }
+        OPTIONAL { ?val wdt:P345 ?imdb }
+        BIND("followedBy" AS ?prop)
       } UNION {
-        ?film wdt:P179 ?ser . ?val wdt:P179 ?ser ; wdt:P31 wd:Q11424 ; wdt:P345 ?imdb .
-        OPTIONAL { ?val wdt:P577 ?pub . BIND(YEAR(?pub) AS ?year) }
+        {
+          SELECT ?val ?imdb (MIN(YEAR(?pub)) AS ?year) WHERE {
+            ?film wdt:P345 "${cleanId}" .
+            ?film wdt:P179 ?ser .
+            { ?val wdt:P179 ?ser . } UNION { ?ser wdt:P527 ?val . }
+            ?val wdt:P31 ?inst ; wdt:P345 ?imdb .
+            VALUES ?inst { wd:Q11424 wd:Q24869 wd:Q506240 wd:Q202866 }
+            OPTIONAL { ?val wdt:P577 ?pub }
+          } GROUP BY ?val ?imdb
+        }
         BIND("seriesMember" AS ?prop)
       }
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-    } LIMIT 300
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,el,fr,it,es,de,ja". }
+    } LIMIT 500
   `;
 
   const bindings = await querySparql(sparql, 10000);
@@ -135,46 +151,50 @@ async function fetchWikidataFilmDossier(imdbId) {
     const itemImdb = b.imdb?.value?.trim() || null;
     const year = b.year?.value ? String(b.year.value).slice(0, 4) : null;
 
-    if (!isValidLabel(label)) continue;
+    // For series links with an IMDb ID, still allow fallback resolution from local catalog if label is a Q-id
+    const hasValidLabel = isValidLabel(label);
+    if (!hasValidLabel && !(itemImdb && (prop === 'seriesMember' || prop === 'follows' || prop === 'followedBy'))) continue;
+    const safeLabel = hasValidLabel ? label : null;
 
     if (prop === 'win') {
-      const k = label.toLowerCase();
-      if (!winMap.has(k) || (year && !winMap.get(k).year)) winMap.set(k, { label, year });
+      const k = safeLabel.toLowerCase();
+      if (!winMap.has(k) || (year && !winMap.get(k).year)) winMap.set(k, { label: safeLabel, year });
     } else if (prop === 'nom') {
-      const k = label.toLowerCase();
-      if (!nomMap.has(k) || (year && !nomMap.get(k).year)) nomMap.set(k, { label, year });
+      const k = safeLabel.toLowerCase();
+      if (!nomMap.has(k) || (year && !nomMap.get(k).year)) nomMap.set(k, { label: safeLabel, year });
     } else if (prop === 'cinematographer') {
-      cinematographers.add(label);
+      cinematographers.add(safeLabel);
     } else if (prop === 'composer') {
-      composers.add(label);
+      composers.add(safeLabel);
     } else if (prop === 'movement') {
-      movements.add(label);
+      movements.add(safeLabel);
     } else if (prop === 'basedOn') {
-      const k = label.toLowerCase();
+      const k = safeLabel.toLowerCase();
       const prev = basedOnMap.get(k);
       const author = isValidLabel(extra) ? extra : null;
       if (!prev) {
-        basedOnMap.set(k, { title: label, authors: author ? [author] : [] });
+        basedOnMap.set(k, { title: safeLabel, authors: author ? [author] : [] });
       } else if (author && !prev.authors.includes(author)) {
         prev.authors.push(author);
       }
     } else if (prop === 'series') {
-      if (!seriesNames.includes(label)) seriesNames.push(label);
+      if (!seriesNames.includes(safeLabel)) seriesNames.push(safeLabel);
     } else if (prop === 'follows') {
-      if (!follows || (itemImdb && !follows.imdb_id) || (year && !follows.year)) {
-        follows = { title: label, imdb_id: itemImdb, year };
+      if (!follows || (itemImdb && !follows.imdb_id) || (safeLabel && !follows.title) || (year && !follows.year)) {
+        follows = { title: safeLabel || follows?.title || null, imdb_id: itemImdb || follows?.imdb_id || null, year: year || follows?.year || null };
       }
     } else if (prop === 'followedBy') {
-      if (!followedBy || (itemImdb && !followedBy.imdb_id) || (year && !followedBy.year)) {
-        followedBy = { title: label, imdb_id: itemImdb, year };
+      if (!followedBy || (itemImdb && !followedBy.imdb_id) || (safeLabel && !followedBy.title) || (year && !followedBy.year)) {
+        followedBy = { title: safeLabel || followedBy?.title || null, imdb_id: itemImdb || followedBy?.imdb_id || null, year: year || followedBy?.year || null };
       }
     } else if (prop === 'seriesMember' && itemImdb) {
       const prev = seriesMembersMap.get(itemImdb);
       const numYear = year ? parseInt(year, 10) : null;
       if (!prev) {
-        seriesMembersMap.set(itemImdb, { title: label, imdb_id: itemImdb, year: numYear });
-      } else if (numYear && (!prev.year || numYear < prev.year)) {
-        prev.year = numYear;
+        seriesMembersMap.set(itemImdb, { title: safeLabel, imdb_id: itemImdb, year: numYear });
+      } else {
+        if (safeLabel && !prev.title) prev.title = safeLabel;
+        if (numYear && (!prev.year || numYear < prev.year)) prev.year = numYear;
       }
     }
   }
@@ -184,7 +204,7 @@ async function fetchWikidataFilmDossier(imdbId) {
   const fmtAward = (x) => (x.year ? `${x.label} (${x.year})` : x.label);
 
   const seriesMembers = [...seriesMembersMap.values()]
-    .sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.title.localeCompare(b.title))
+    .sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || (a.title || '').localeCompare(b.title || ''))
     .slice(0, 16)
     .map(m => ({ ...m, year: m.year ? String(m.year) : null }));
 
@@ -217,7 +237,7 @@ async function fetchWikidataDirectorProfile(sampleImdbId, directorName = '') {
   }
 
   const sparql = `
-    SELECT ?dirLabel ?prop ?valLabel ?imdb ?year WHERE {
+    SELECT DISTINCT ?dirLabel ?prop ?valLabel ?imdb ?year WHERE {
       ?sampleFilm wdt:P345 "${cleanId}" .
       ?sampleFilm wdt:P57 ?dir .
       {
@@ -231,12 +251,19 @@ async function fetchWikidataDirectorProfile(sampleImdbId, directorName = '') {
       } UNION {
         ?dir wdt:P166 ?val . BIND("award" AS ?prop)
       } UNION {
-        ?val wdt:P57 ?dir ; wdt:P31 wd:Q11424 ; wdt:P345 ?imdb .
-        OPTIONAL { ?val wdt:P577 ?pub . BIND(YEAR(?pub) AS ?year) }
+        {
+          SELECT ?dir ?val ?imdb (MIN(YEAR(?pub)) AS ?year) WHERE {
+            ?sampleFilm wdt:P345 "${cleanId}" .
+            ?sampleFilm wdt:P57 ?dir .
+            ?val wdt:P57 ?dir ; wdt:P31 ?inst ; wdt:P345 ?imdb .
+            VALUES ?inst { wd:Q11424 wd:Q24869 wd:Q506240 wd:Q202866 }
+            OPTIONAL { ?val wdt:P577 ?pub }
+          } GROUP BY ?dir ?val ?imdb
+        }
         BIND("film" AS ?prop)
       }
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-    } LIMIT 350
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,el,fr,it,es,de,ja". }
+    } LIMIT 500
   `;
 
   const bindings = await querySparql(sparql, 10000);
