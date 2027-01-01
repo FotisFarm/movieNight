@@ -343,20 +343,40 @@ async function testWriteAccess(httpsUrl, token) {
     await client.execute(createStmt);
   }
 
-  console.log(`⚡ Inserting ${inserts.length} rows in batches of 50 via Turso batch API...`);
+  console.log(`⚡ Inserting ${inserts.length} rows in batches of 50 via Turso executeMultiple (FKs off)...`);
   const BATCH_SIZE = 50;
   for (let i = 0; i < inserts.length; i += BATCH_SIZE) {
-    const chunk = ['PRAGMA foreign_keys = OFF;', ...inserts.slice(i, i + BATCH_SIZE)];
-    await client.batch(chunk, 'deferred');
+    const slice = inserts.slice(i, i + BATCH_SIZE);
+    const script = [
+      'PRAGMA foreign_keys = OFF;',
+      'BEGIN TRANSACTION;',
+      ...slice,
+      'COMMIT;',
+    ].join('\n');
+    await client.executeMultiple(script);
   }
 
   try { await client.execute('PRAGMA foreign_keys = ON'); } catch (_) {}
   console.log(`✅ All tables and rows restored successfully!`);
 
   // 7. Recreate view and run migrations via db.init()
-  console.log('🔧 Recreating derived views (movie_scores)...');
+  console.log('🔧 Recreating derived views (movie_scores) and applying dev schema migrations...');
   const db = require('../db');
   await db.init();
+
+  // Ensure group_movie_status for group 1 mirrors restored movies.mn / watchlist
+  try {
+    await client.execute(`
+      INSERT INTO group_movie_status (group_id, movie_id, mn, watchlist)
+      SELECT 1, id, COALESCE(mn, 0), COALESCE(watchlist, 0)
+      FROM movies
+      ON CONFLICT(group_id, movie_id) DO UPDATE SET
+        mn = excluded.mn,
+        watchlist = excluded.watchlist
+    `);
+  } catch (e) {
+    console.warn('  Note: could not refresh group_movie_status for group 1:', e.message);
+  }
 
   // 8. Query counts after restore
   const afterM = await client.execute('SELECT COUNT(*) as c FROM movies');
