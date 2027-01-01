@@ -16,7 +16,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
   const [dirProfile, setDirProfile] = useState(null);
   const [showMissing, setShowMissing] = useState(false);
   const [addingImdb, setAddingImdb] = useState(null);
-  const [addedImdbs, setAddedImdbs] = useState(() => new Set());
+  const [addedMovies, setAddedMovies] = useState(() => new Map());
 
   useEffect(() => {
     api.getMovies({}).then(setAllMovies);
@@ -25,7 +25,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
   useEffect(() => {
     setDirProfile(null);
     setShowMissing(false);
-    setAddedImdbs(new Set());
+    setAddedMovies(new Map());
     if (type !== 'director' || !value) return;
     let active = true;
     api.getDirectorProfile(value)
@@ -34,19 +34,27 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
     return () => { active = false; };
   }, [type, value]);
 
-  async function handleAddMissingToWatchlist(film) {
+  async function handleQuickAddFilm(film) {
     if (!film || addingImdb) return;
     const key = film.imdb_id || film.title;
     setAddingImdb(key);
     try {
-      await api.createMovie({
+      const created = await api.createMovie({
         title: film.title,
         year: film.year || '',
         director: value,
         imdb_id: film.imdb_id || undefined,
-        watchlist: true,
+        watchlist: false,
       });
-      setAddedImdbs(prev => new Set(prev).add(key));
+      if (created?.id) {
+        setAddedMovies(prev => {
+          const next = new Map(prev);
+          next.set(key, created.id);
+          return next;
+        });
+        setAllMovies(ms => [created, ...ms]);
+        setDirProfile(p => (p ? { ...p, inCatalogCount: (p.inCatalogCount || 0) + 1 } : p));
+      }
     } catch (_) {}
     finally {
       setAddingImdb(null);
@@ -215,7 +223,7 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
                 <div className="dy-missing-list">
                   {dirProfile.missingFilms.map(f => {
                     const key = f.imdb_id || f.title;
-                    const added = addedImdbs.has(key);
+                    const createdId = addedMovies.get(key);
                     const busy = addingImdb === key;
                     return (
                       <div key={key} className="dy-missing-row">
@@ -234,14 +242,26 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
                               IMDb ↗
                             </a>
                           )}
-                          <button
-                            type="button"
-                            className={`btn btn-xs ${added ? 'btn-ghost' : 'btn-primary'}`}
-                            disabled={added || busy}
-                            onClick={() => handleAddMissingToWatchlist(f)}
-                          >
-                            {added ? '✓ Watchlist' : busy ? 'Adding…' : '+ Watchlist'}
-                          </button>
+                          {createdId ? (
+                            <button
+                              type="button"
+                              className="btn btn-xs btn-ghost"
+                              onClick={() => setMovieId(createdId)}
+                              title="Added to catalog — click to open"
+                            >
+                              ✓ Open ↗
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-xs btn-primary"
+                              disabled={busy || Boolean(addingImdb)}
+                              onClick={() => handleQuickAddFilm(f)}
+                              title="Quick add film to catalog"
+                            >
+                              {busy ? 'Adding…' : '+ Quick Add'}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
