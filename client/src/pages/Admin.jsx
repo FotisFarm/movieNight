@@ -642,13 +642,25 @@ export default function Admin() {
         <>
           {/* Filters */}
           <div className="admin-filter-bar">
-            <input
-              type="text"
-              className="admin-search-input"
-              placeholder="Search by name, handle (@username)..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+            <div className="clearable-search-wrap" style={{ flex: 1 }}>
+              <input
+                type="text"
+                className="admin-search-input"
+                placeholder="Search by name, handle (@username)..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="clearable-search-btn"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
             <div className="admin-filter-dropdowns">
               <select
                 className="admin-select"

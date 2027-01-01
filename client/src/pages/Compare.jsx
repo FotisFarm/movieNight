@@ -39,13 +39,25 @@ function MoviePicker({ movies, value, onChange, placeholder }) {
 
   return (
     <div className="cmp-picker" ref={boxRef}>
-      <input
-        className="input"
-        placeholder={placeholder}
-        value={q}
-        onChange={e => { setQ(e.target.value); setOpen(true); }}
-        onFocus={() => setOpen(true)}
-      />
+      <div className="clearable-search-wrap">
+        <input
+          className="input"
+          placeholder={placeholder}
+          value={q}
+          onChange={e => { setQ(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+        />
+        {q && (
+          <button
+            type="button"
+            className="clearable-search-btn"
+            onClick={() => { setQ(''); setOpen(false); }}
+            aria-label="Clear search"
+          >
+            ✕
+          </button>
+        )}
+      </div>
       {open && matches.length > 0 && (
         <div className="cmp-dropdown">
           {matches.map(m => (

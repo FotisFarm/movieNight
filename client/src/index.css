@@ -805,6 +805,57 @@ label { font-size: 12px; font-weight: 600; color: var(--text2); }
   box-shadow: 0 6px 20px rgba(0,0,0,.15);
 }
 
+/* ── Global Clearable Search Inputs ── */
+.clearable-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.clearable-search-wrap > input {
+  width: 100%;
+  padding-right: 32px !important;
+}
+
+.clearable-search-wrap.has-icon > input {
+  padding-left: 34px !important;
+}
+
+.clearable-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--text3);
+  pointer-events: none;
+  line-height: 1;
+}
+
+.clearable-search-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--text3);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 3px 5px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clearable-search-btn:hover {
+  color: var(--text);
+  background: var(--surface3);
+}
+
 /* ── Responsive ── */
 @media (max-width: 640px) {
   .main-content {

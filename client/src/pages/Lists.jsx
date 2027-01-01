@@ -14,7 +14,7 @@ import MovieCard from '../components/MovieCard';
 import MovieModal from '../components/MovieModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useAppConfig } from '../AppConfigContext';
-import { posterUrl } from '../utils';
+import { posterUrl, matchesMovieSearch } from '../utils';
 import './Lists.css';
 
 // ── Stacked poster preview on an index card ──
@@ -42,9 +42,9 @@ function PosterStack({ posters = [], filmCount = 0 }) {
 }
 
 // ── One draggable film row inside a list ──
-function ListFilmRow({ movie, editable, onOpen, onRemove }) {
+function ListFilmRow({ movie, editable, draggable = editable, onOpen, onRemove }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: movie.id, disabled: !editable });
+    useSortable({ id: movie.id, disabled: !draggable });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -54,7 +54,7 @@ function ListFilmRow({ movie, editable, onOpen, onRemove }) {
 
   return (
     <div ref={setNodeRef} style={style} className="list-film-row">
-      {editable && (
+      {draggable && (
         <span className="list-drag-handle" {...attributes} {...listeners} title="Drag to reorder">⠿</span>
       )}
       <div className="list-film-card">
@@ -74,7 +74,7 @@ function ListFilmRow({ movie, editable, onOpen, onRemove }) {
 }
 
 // ── Search-and-add box ──
-function AddFilmBox({ existingIds, onAdd }) {
+function AddFilmBox({ existingIds, onAdd, autoFocus = false }) {
   const [query, setQuery]     = useState('');
   const [results, setResults] = useState([]);
   const [busy, setBusy]       = useState(false);
@@ -96,12 +96,26 @@ function AddFilmBox({ existingIds, onAdd }) {
 
   return (
     <div className="list-add-box">
-      <input
-        className="input list-add-input"
-        placeholder="Search films to add…"
-        value={query}
-        onChange={e => setQuery(e.target.value)}
-      />
+      <div className="clearable-search-wrap has-icon">
+        <span className="clearable-search-icon">＋</span>
+        <input
+          autoFocus={autoFocus}
+          className="input list-add-input"
+          placeholder="Search catalog films to add to this list…"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+        {query && (
+          <button
+            type="button"
+            className="clearable-search-btn"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+          >
+            ✕
+          </button>
+        )}
+      </div>
       {query.trim().length >= 2 && (
         <div className="list-add-results">
           {busy && results.length === 0 && <div className="list-add-empty">Searching…</div>}
@@ -232,12 +246,24 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                 className="mdblist-search-bar"
                 onSubmit={e => { e.preventDefault(); setActivePreset(query.trim()); runBrowse(query.trim()); }}
               >
-                <input
-                  className="input"
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Search lists (e.g. Criterion, Sight & Sound) or paste MDBList ID / URL…"
-                />
+                <div className="clearable-search-wrap" style={{ flex: 1 }}>
+                  <input
+                    className="input"
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search lists (e.g. Criterion, Sight & Sound) or paste MDBList ID / URL…"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="clearable-search-btn"
+                      onClick={() => setQuery('')}
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
                 <button type="submit" className="btn btn-primary btn-sm">Search</button>
               </form>
 
@@ -431,6 +457,8 @@ function ListDetail({ listKey, voter }) {
   const [addingExtKey, setAddingExtKey] = useState(null);
   const [addingAllMissing, setAddingAllMissing] = useState(false);
   const [syncingMdb, setSyncingMdb] = useState(false);
+  const [listSearch, setListSearch] = useState('');
+  const [showAddFilm, setShowAddFilm] = useState(false);
   const { sandboxMode, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const { toast, Toast } = useToast();
 
@@ -443,6 +471,8 @@ function ListDetail({ listKey, voter }) {
     setLoading(true);
     setMdbProgress(null);
     setShowMissing(false);
+    setListSearch('');
+    setShowAddFilm(false);
     api.getList(listKey)
       .then(l => {
         setList(l); setDraftTitle(l.title); setDraftDesc(l.description || '');
@@ -736,13 +766,24 @@ function ListDetail({ listKey, voter }) {
                 </div>
                 {showMissing && mdbProgress.missing?.length > 0 && (
                   <div className="mdblist-missing-drawer">
-                    <input
-                      className="input"
-                      value={missingFilter}
-                      onChange={e => setMissingFilter(e.target.value)}
-                      placeholder="Filter missing films by title, director, or year…"
-                      style={{ marginBottom: 8 }}
-                    />
+                    <div className="clearable-search-wrap" style={{ marginBottom: 8 }}>
+                      <input
+                        className="input"
+                        value={missingFilter}
+                        onChange={e => setMissingFilter(e.target.value)}
+                        placeholder="Filter missing films by title, director, or year…"
+                      />
+                      {missingFilter && (
+                        <button
+                          type="button"
+                          className="clearable-search-btn"
+                          onClick={() => setMissingFilter('')}
+                          aria-label="Clear filter"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
                     <div className="mdblist-missing-items">
                       {mdbProgress.missing
                         .filter(it => !missingFilter.trim() || `${it.title} ${it.director || ''} ${it.year || ''}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
@@ -796,27 +837,79 @@ function ListDetail({ listKey, voter }) {
         );
       })()}
 
-      {canModifyItems && <AddFilmBox existingIds={existingIds} onAdd={addFilm} />}
+      <div className="list-toolbar">
+        <div className="clearable-search-wrap has-icon list-search-wrap">
+          <span className="clearable-search-icon">🔍</span>
+          <input
+            className="input"
+            value={listSearch}
+            onChange={e => setListSearch(e.target.value)}
+            placeholder="Search films in this list…"
+          />
+          {listSearch && (
+            <button
+              type="button"
+              className="clearable-search-btn"
+              onClick={() => setListSearch('')}
+              aria-label="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        {canModifyItems && (
+          <button
+            type="button"
+            className={`btn btn-sm ${showAddFilm ? 'btn-ghost' : 'btn-primary'}`}
+            onClick={() => setShowAddFilm(v => !v)}
+          >
+            {showAddFilm ? 'Done adding' : '+ Add Film'}
+          </button>
+        )}
+      </div>
 
-      {films.length === 0 ? (
-        <div className="lists-empty">Nothing here yet — search above to add the first film.</div>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={films.map(f => f.id)} strategy={verticalListSortingStrategy}>
-            <div className="list-films">
-              {films.map(f => (
-                <ListFilmRow
-                  key={f.id}
-                  movie={f}
-                  editable={canEdit}
-                  onOpen={setModalId}
-                  onRemove={removeFilm}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
+      {canModifyItems && showAddFilm && (
+        <AddFilmBox existingIds={existingIds} onAdd={addFilm} autoFocus />
       )}
+
+      {(() => {
+        const isFiltering = Boolean(listSearch.trim());
+        const visibleFilms = isFiltering
+          ? films.filter(f => matchesMovieSearch(f, listSearch))
+          : films;
+
+        if (films.length === 0) {
+          return <div className="lists-empty">Nothing here yet — click “+ Add Film” above to add the first film.</div>;
+        }
+        if (visibleFilms.length === 0) {
+          return <div className="lists-empty">No films in this list match “{listSearch.trim()}”.</div>;
+        }
+        return (
+          <>
+            {isFiltering && (
+              <div className="list-filter-count">
+                Showing {visibleFilms.length} of {films.length} films
+              </div>
+            )}
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              <SortableContext items={visibleFilms.map(f => f.id)} strategy={verticalListSortingStrategy}>
+                <div className="list-films">
+                  {visibleFilms.map(f => (
+                    <ListFilmRow
+                      key={f.id}
+                      movie={f}
+                      editable={canEdit}
+                      draggable={canEdit && !isFiltering}
+                      onOpen={setModalId}
+                      onRemove={removeFilm}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
+          </>
+        );
+      })()}
 
       {confirmDelete && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setConfirmDelete(false)}>
