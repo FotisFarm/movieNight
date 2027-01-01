@@ -168,10 +168,8 @@ router.get('/:id/watch-providers', ah(async (req, res) => {
   const movie = await db.get('SELECT id, title, year, imdb_id, backdrop_path, stream_gr, letterboxd_rating FROM movies WHERE id = ?', movieId);
   if (!movie) return res.status(404).json({ error: 'Movie not found' });
 
-  const [result, liveLbRating] = await Promise.all([
-    getMovieWatchProviders(movie.imdb_id, movie.title, movie.year, 'GR'),
-    movie.imdb_id ? fetchLetterboxdRating(movie.imdb_id).catch(() => null) : null
-  ]);
+  const result = await getMovieWatchProviders(movie.imdb_id, movie.title, movie.year, 'GR');
+  const liveLbRating = null;
   const providers = result ? { ...result } : null;
   const backdropPath = result?.backdropPath ?? movie.backdrop_path ?? null;
   const letterboxdRating = liveLbRating ?? movie.letterboxd_rating ?? null;

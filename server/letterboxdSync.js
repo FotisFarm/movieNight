@@ -8,7 +8,7 @@
 // - Admin monitorable: exposes real-time status and manual trigger endpoints.
 
 const db = require('./db');
-const { fetchLetterboxdRating, DECOY_RATING } = require('./letterboxd');
+const { fetchLetterboxdRatingDetailed, DECOY_RATING } = require('./letterboxd');
 
 const DELAY_BETWEEN_REQUESTS_MS = 1500;
 const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -23,6 +23,7 @@ let lastRunInfo = {
   totalChecked: 0,
   updatedCount: 0,
   decoysBlocked: 0,
+  cloudflareBlocked: 0,
   skippedCount: 0,
   errorsCount: 0,
   status: 'idle'
@@ -46,7 +47,8 @@ function getSyncStatus() {
     lastRun: lastRunInfo,
     config: {
       delayMs: DELAY_BETWEEN_REQUESTS_MS,
-      intervalHours: 24
+      intervalHours: 24,
+      autoSchedulerEnabled: process.env.ENABLE_LETTERBOXD_AUTO_SYNC === 'true',
     }
   };
 }
@@ -74,6 +76,7 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
     totalChecked: 0,
     updatedCount: 0,
     decoysBlocked: 0,
+    cloudflareBlocked: 0,
     skippedCount: 0,
     errorsCount: 0,
     status: 'running'
@@ -117,7 +120,8 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
       currentProgress.percent = total > 0 ? Math.round(((i + 1) / total) * 100) : 100;
 
       try {
-        const liveScore = await fetchLetterboxdRating(movie.imdb_id);
+        const res = await fetchLetterboxdRatingDetailed(movie.imdb_id);
+        const liveScore = res.status === 'ok' ? res.rating : null;
 
         if (liveScore != null) {
           if (liveScore !== movie.letterboxd_rating) {
@@ -134,14 +138,12 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
             );
             lastRunInfo.skippedCount++;
           }
-        } else {
-          // Score was null or blocked as decoy (3.43). We still update letterboxd_updated_at
-          // so this film doesn't indefinitely block the queue, but we NEVER touch letterboxd_rating.
-          await db.run(
-            "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
-            movie.id
-          );
+        } else if (res.status === 'decoy') {
           lastRunInfo.decoysBlocked++;
+        } else if (res.status === 'blocked') {
+          lastRunInfo.cloudflareBlocked++;
+        } else {
+          lastRunInfo.errorsCount++;
         }
 
         lastRunInfo.totalChecked++;
@@ -166,7 +168,7 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
     lastRunInfo.finishedAt = new Date().toISOString();
     isRunning = false;
     currentProgress = { current: 0, total: 0, movieTitle: null, percent: 0 };
-    console.log(`[letterboxd-sync] Sync finished: checked=${lastRunInfo.totalChecked}, updated=${lastRunInfo.updatedCount}, decoysBlocked=${lastRunInfo.decoysBlocked}, errors=${lastRunInfo.errorsCount}`);
+    console.log(`[letterboxd-sync] Sync finished: checked=${lastRunInfo.totalChecked}, updated=${lastRunInfo.updatedCount}, decoysBlocked=${lastRunInfo.decoysBlocked}, cloudflareBlocked=${lastRunInfo.cloudflareBlocked}, errors=${lastRunInfo.errorsCount}`);
   }
 
   return { ok: true, stats: lastRunInfo };

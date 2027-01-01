@@ -161,8 +161,12 @@ process.on('unhandledRejection', (err) => {
   await db.init();
   await seed();
 
-  const { startLetterboxdSyncScheduler } = require('./letterboxdSync');
-  startLetterboxdSyncScheduler();
+  if (process.env.ENABLE_LETTERBOXD_AUTO_SYNC === 'true') {
+    const { startLetterboxdSyncScheduler } = require('./letterboxdSync');
+    startLetterboxdSyncScheduler();
+  } else {
+    console.log('[letterboxd-sync] Automatic daily scheduler is disabled.');
+  }
 
   app.listen(PORT, () =>
     console.log(`Movie Nights running on http://localhost:${PORT}`)
