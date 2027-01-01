@@ -582,7 +582,7 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = 
   const basePath = external ? `/external/lists/${id}/items` : `/lists/${id}/items`;
   const res = await mdblistRequest(
     'GET',
-    `${basePath}?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
+    `${basePath}?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&append_to_response=ratings&apikey=${encodeURIComponent(apiKey)}`
   );
   if (res.statusCode !== 200 || !res.json) {
     return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
@@ -614,6 +614,10 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = 
     const dedupKey = imdb_id || `${title.toLowerCase()}:${m.release_year || ''}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
+    const imdbObj = Array.isArray(m.ratings) ? m.ratings.find(r => r && r.source === 'imdb') : null;
+    const imdb_rating = (imdbObj && typeof imdbObj.value === 'number' && !isNaN(imdbObj.value) && imdbObj.value > 0 && imdbObj.value <= 10)
+      ? Math.round(imdbObj.value * 10) / 10
+      : null;
     prelim.push({
       imdb_id,
       tmdb_id,
@@ -621,6 +625,7 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = 
       year: m.release_year ? String(m.release_year) : '',
       runtime: m.runtime || null,
       country: m.country ? String(m.country).toUpperCase() : null,
+      imdb_rating,
       rank: m.rank != null ? Number(m.rank) : (prelim.length + 1),
     });
   }

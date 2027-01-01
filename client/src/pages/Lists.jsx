@@ -361,9 +361,9 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                       <div key={it.imdb_id || `${it.title}-${idx}`} className="mdblist-sample-row">
                         <span className="mdblist-sample-title">
                           {it.title}
-                          {(it.director || it.year) && (
+                          {(it.director || it.year || it.imdb_rating != null) && (
                             <span className="mdblist-sample-meta">
-                              {' · '}{[it.director, it.year].filter(Boolean).join(' · ')}
+                              {' · '}{[it.director, it.year, it.imdb_rating != null ? `IMDb ${Number(it.imdb_rating).toFixed(1)}` : null].filter(Boolean).join(' · ')}
                             </span>
                           )}
                         </span>
@@ -767,8 +767,9 @@ function ListDetail({ listKey, voter }) {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="mdblist-missing-imdb"
+                                    title={it.imdb_rating != null ? `IMDb rating ${Number(it.imdb_rating).toFixed(1)} — open on IMDb` : 'Open on IMDb'}
                                   >
-                                    IMDb ↗
+                                    {it.imdb_rating != null ? `IMDb ${Number(it.imdb_rating).toFixed(1)} ↗` : 'IMDb ↗'}
                                   </a>
                                 )}
                                 {canModifyItems && (

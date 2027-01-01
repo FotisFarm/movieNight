@@ -152,7 +152,7 @@ async function crossReferenceMdbListItems(items, group) {
     ? [...(group?.voters || []), ...(group?.guestVoters || [])]
     : (group?.voters || []);
 
-  const allLocal = await db.all('SELECT id, title, year, director, imdb_id, poster_path, letterboxd_rating FROM movies');
+  const allLocal = await db.all('SELECT id, title, year, director, imdb_id, poster_path, letterboxd_rating, imdb_rating FROM movies');
   const byImdb = new Map();
   const byTitleYear = new Map();
   for (const m of allLocal) {
@@ -207,6 +207,7 @@ async function crossReferenceMdbListItems(items, group) {
       poster_path: local ? local.poster_path : null,
       director: (local && local.director) || it.director || '',
       letterboxd_rating: local ? local.letterboxd_rating : null,
+      imdb_rating: local?.imdb_rating ?? it.imdb_rating ?? null,
     };
   });
 
