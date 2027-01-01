@@ -625,18 +625,22 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = 
     });
   }
 
-  // Filter out TV series/miniseries that TMDb/Letterboxd sometimes list under movies
+  // Filter out TV series/miniseries and attach Wikidata directors (0 extra queries!)
   let items = prelim;
   try {
     const wdMap = await fetchWikidataBatchFilmInfo(prelim.map(x => x.imdb_id).filter(Boolean));
-    items = prelim.filter(it => {
+    items = [];
+    for (const it of prelim) {
       const info = it.imdb_id ? wdMap.get(it.imdb_id) : null;
       if (info?.isSeriesOnly) {
         ignoredSeriesCount++;
-        return false;
+        continue;
       }
-      return true;
-    });
+      items.push({
+        ...it,
+        director: info?.directors?.length ? info.directors.join(', ') : '',
+      });
+    }
   } catch (_) {}
 
   listItemsCache.set(cacheKey, { items, ignoredSeriesCount, cachedAt: Date.now() });

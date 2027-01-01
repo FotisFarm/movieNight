@@ -205,7 +205,7 @@ async function crossReferenceMdbListItems(items, group) {
       onWatchlist,
       localMovieId: local ? local.id : null,
       poster_path: local ? local.poster_path : null,
-      director: local ? local.director : '',
+      director: (local && local.director) || it.director || '',
       letterboxd_rating: local ? local.letterboxd_rating : null,
     };
   });

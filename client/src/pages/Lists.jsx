@@ -359,7 +359,14 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                   <div className="mdblist-preview-sample">
                     {preview.items.slice(0, 12).map((it, idx) => (
                       <div key={it.imdb_id || `${it.title}-${idx}`} className="mdblist-sample-row">
-                        <span className="mdblist-sample-title">{it.title} {it.year ? `(${it.year})` : ''}</span>
+                        <span className="mdblist-sample-title">
+                          {it.title}
+                          {(it.director || it.year) && (
+                            <span className="mdblist-sample-meta">
+                              {' · '}{[it.director, it.year].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
+                        </span>
                         <span className={`mdblist-sample-badge ${it.watched ? 'is-watched' : it.inCatalog ? 'is-catalog' : 'is-missing'}`}>
                           {it.watched ? '✓ Watched' : it.inCatalog ? 'In Catalog' : 'Missing'}
                         </span>
@@ -459,6 +466,7 @@ function ListDetail({ listKey, voter }) {
         imdb_id: item.imdb_id,
         title: item.title,
         year: item.year,
+        director: item.director || undefined,
         addToWatchlist: false,
       });
       const [fresh, prog] = await Promise.all([
@@ -732,12 +740,12 @@ function ListDetail({ listKey, voter }) {
                       className="input"
                       value={missingFilter}
                       onChange={e => setMissingFilter(e.target.value)}
-                      placeholder="Filter missing films by title or year…"
+                      placeholder="Filter missing films by title, director, or year…"
                       style={{ marginBottom: 8 }}
                     />
                     <div className="mdblist-missing-items">
                       {mdbProgress.missing
-                        .filter(it => !missingFilter.trim() || `${it.title} ${it.year}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
+                        .filter(it => !missingFilter.trim() || `${it.title} ${it.director || ''} ${it.year || ''}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
                         .slice(0, 80)
                         .map((it, idx) => {
                           const key = it.imdb_id || `${it.title}-${it.year}-${idx}`;
@@ -746,7 +754,11 @@ function ListDetail({ listKey, voter }) {
                             <div key={key} className="mdblist-missing-row">
                               <div className="mdblist-missing-info">
                                 <span className="mdblist-missing-title">{it.title}</span>
-                                {it.year && <span className="mdblist-missing-year">{it.year}</span>}
+                                {(it.director || it.year) && (
+                                  <span className="mdblist-missing-meta">
+                                    {[it.director, it.year].filter(Boolean).join(' · ')}
+                                  </span>
+                                )}
                               </div>
                               <div className="mdblist-missing-actions">
                                 {it.imdb_id && (
