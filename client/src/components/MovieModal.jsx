@@ -132,11 +132,24 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   }, [movie]);
 
   const lastFetchedProvidersIdRef = useRef(null);
+  const lastFetchedAwardsIdRef = useRef(null);
+  const activeMovieIdRef = useRef(movieId);
+  activeMovieIdRef.current = movieId;
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (lbSyncTimerRef.current) clearTimeout(lbSyncTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setProviders(null);
     setProvidersLoading(false);
     lastFetchedProvidersIdRef.current = null;
+    lastFetchedAwardsIdRef.current = null;
     setShowKeywords(false);
     setShowDetails(false);
     setWikidataAwards(null);
@@ -150,31 +163,33 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     }
   }, [movieId]);
 
-  useEffect(() => () => {
-    if (lbSyncTimerRef.current) clearTimeout(lbSyncTimerRef.current);
-  }, []);
-
   // Lazily fetch named wins & nominations from Wikidata only when Film Details is opened
   useEffect(() => {
-    if (!showDetails || !movieId || !movie?.imdb_id || wikidataAwards !== null || awardsLoading) return;
-    let active = true;
+    if (!showDetails || !movieId || !movie?.imdb_id) return;
+    if (lastFetchedAwardsIdRef.current === movieId) return;
+    lastFetchedAwardsIdRef.current = movieId;
+
+    const reqMovieId = movieId;
     setAwardsLoading(true);
-    api.getMovieAwards(movieId)
+    api.getMovieAwards(reqMovieId)
       .then(res => {
-        if (!active) return;
+        if (!mountedRef.current || activeMovieIdRef.current !== reqMovieId) return;
         setWikidataAwards({
           wins: Array.isArray(res?.wins) ? res.wins : [],
           nominations: Array.isArray(res?.nominations) ? res.nominations : [],
         });
       })
       .catch(() => {
-        if (active) setWikidataAwards({ wins: [], nominations: [] });
+        if (mountedRef.current && activeMovieIdRef.current === reqMovieId) {
+          setWikidataAwards({ wins: [], nominations: [] });
+        }
       })
       .finally(() => {
-        if (active) setAwardsLoading(false);
+        if (mountedRef.current && activeMovieIdRef.current === reqMovieId) {
+          setAwardsLoading(false);
+        }
       });
-    return () => { active = false; };
-  }, [showDetails, movieId, movie?.imdb_id, wikidataAwards, awardsLoading]);
+  }, [showDetails, movieId, movie?.imdb_id]);
 
   async function handleSyncLetterboxd(e) {
     if (e) e.stopPropagation();
