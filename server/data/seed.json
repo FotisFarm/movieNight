@@ -21197,7 +21197,7 @@
     "poster_path": "/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
     "runtime": 105,
     "ratings": {
-      "Παντελής": "9"
+      "Παντελής": "8.5"
     },
     "top3": {},
     "watchlistVotes": []
@@ -21219,6 +21219,25 @@
       "Μητσέας": "8",
       "Παντελής": "7",
       "Στέλιας": "8"
+    },
+    "top3": {},
+    "watchlistVotes": []
+  },
+  {
+    "director": "Frank Capra",
+    "movie": "It's a Wonderful Life",
+    "year": "1947",
+    "rank": null,
+    "mn": "",
+    "watchlist": "",
+    "tokens": "",
+    "tokenPts": 0,
+    "imdb_id": "tt0038650",
+    "imdb_rating": 8.6,
+    "poster_path": "/bSqt9rhDZx1Q7UZ86dBPKdNomp2.jpg",
+    "runtime": 130,
+    "ratings": {
+      "Παντελής": "10"
     },
     "top3": {},
     "watchlistVotes": []
