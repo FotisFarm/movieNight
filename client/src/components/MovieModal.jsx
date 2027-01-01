@@ -114,6 +114,9 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   const [newKeyword, setNewKeyword] = useState('');
   const [showKeywords, setShowKeywords] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [wikidataAwards, setWikidataAwards] = useState(null);
+  const [awardsLoading, setAwardsLoading] = useState(false);
+  const [showAllAwards, setShowAllAwards] = useState(false);
   const [lbSyncing, setLbSyncing] = useState(false);
   const [lbSyncFeedback, setLbSyncFeedback] = useState(null);
   const lbSyncTimerRef = useRef(null);
@@ -136,6 +139,9 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     lastFetchedProvidersIdRef.current = null;
     setShowKeywords(false);
     setShowDetails(false);
+    setWikidataAwards(null);
+    setAwardsLoading(false);
+    setShowAllAwards(false);
     setLbSyncing(false);
     setLbSyncFeedback(null);
     if (lbSyncTimerRef.current) {
@@ -147,6 +153,28 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   useEffect(() => () => {
     if (lbSyncTimerRef.current) clearTimeout(lbSyncTimerRef.current);
   }, []);
+
+  // Lazily fetch named wins & nominations from Wikidata only when Film Details is opened
+  useEffect(() => {
+    if (!showDetails || !movieId || !movie?.imdb_id || wikidataAwards !== null || awardsLoading) return;
+    let active = true;
+    setAwardsLoading(true);
+    api.getMovieAwards(movieId)
+      .then(res => {
+        if (!active) return;
+        setWikidataAwards({
+          wins: Array.isArray(res?.wins) ? res.wins : [],
+          nominations: Array.isArray(res?.nominations) ? res.nominations : [],
+        });
+      })
+      .catch(() => {
+        if (active) setWikidataAwards({ wins: [], nominations: [] });
+      })
+      .finally(() => {
+        if (active) setAwardsLoading(false);
+      });
+    return () => { active = false; };
+  }, [showDetails, movieId, movie?.imdb_id, wikidataAwards, awardsLoading]);
 
   async function handleSyncLetterboxd(e) {
     if (e) e.stopPropagation();
@@ -813,9 +841,23 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                       }
                       return (
                         <div className="movie-awards-card">
+                          <div className="movie-awards-header">
+                            <span className="movie-awards-label">🏆 Awards Summary</span>
+                            {movie.imdb_id && (
+                              <a
+                                href={`https://www.imdb.com/title/${movie.imdb_id}/awards/`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="movie-awards-imdb-link"
+                              >
+                                Full list on IMDb ↗
+                              </a>
+                            )}
+                          </div>
+
                           {parsed.wins.length > 0 && (
                             <div className="movie-awards-group">
-                              <div className="movie-awards-label">🏆 Wins</div>
+                              <div className="movie-awards-sublabel">Wins</div>
                               <ul className="movie-awards-list">
                                 {parsed.wins.map((w, i) => <li key={i}>{w}</li>)}
                               </ul>
@@ -823,12 +865,55 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                           )}
                           {parsed.nominations.length > 0 && (
                             <div className="movie-awards-group">
-                              <div className="movie-awards-label">📋 Nominations</div>
+                              <div className="movie-awards-sublabel">Nominations</div>
                               <ul className="movie-awards-list">
                                 {parsed.nominations.map((n, i) => <li key={i}>{n}</li>)}
                               </ul>
                             </div>
                           )}
+
+                          {awardsLoading && (
+                            <div className="movie-awards-loading">Loading named categories…</div>
+                          )}
+
+                          {!awardsLoading && wikidataAwards && (wikidataAwards.wins.length > 0 || wikidataAwards.nominations.length > 0) && (() => {
+                            const maxVisible = showAllAwards ? 50 : 4;
+                            const visibleWins = wikidataAwards.wins.slice(0, maxVisible);
+                            const visibleNoms = wikidataAwards.nominations.slice(0, maxVisible);
+                            const hiddenCount =
+                              Math.max(0, wikidataAwards.wins.length - visibleWins.length) +
+                              Math.max(0, wikidataAwards.nominations.length - visibleNoms.length);
+
+                            return (
+                              <div className="movie-awards-named">
+                                {visibleWins.length > 0 && (
+                                  <div className="movie-awards-group">
+                                    <div className="movie-awards-sublabel">Notable Wins</div>
+                                    <ul className="movie-awards-list movie-awards-named-list">
+                                      {visibleWins.map((w, i) => <li key={i}>{w}</li>)}
+                                    </ul>
+                                  </div>
+                                )}
+                                {visibleNoms.length > 0 && (
+                                  <div className="movie-awards-group">
+                                    <div className="movie-awards-sublabel">Other Named Nominations</div>
+                                    <ul className="movie-awards-list movie-awards-named-list">
+                                      {visibleNoms.map((n, i) => <li key={i}>{n}</li>)}
+                                    </ul>
+                                  </div>
+                                )}
+                                {(hiddenCount > 0 || showAllAwards) && (wikidataAwards.wins.length > 4 || wikidataAwards.nominations.length > 4) && (
+                                  <button
+                                    type="button"
+                                    className="movie-awards-more-btn"
+                                    onClick={() => setShowAllAwards(a => !a)}
+                                  >
+                                    {showAllAwards ? 'Show fewer ▴' : `Show ${hiddenCount} more ▾`}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })()}

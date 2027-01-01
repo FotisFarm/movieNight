@@ -28,6 +28,7 @@ export const api = {
   deleteMovie: (id) => request(`/movies/${id}`, { method: 'DELETE' }),
   getMovieHistory: (id) => request(`/movies/${id}/history`),
   getMovieTrailer: (id) => request(`/movies/${id}/trailer`),
+  getMovieAwards: (id) => request(`/movies/${id}/awards`),
   getMovieWatchProviders: (id) => request(`/movies/${id}/watch-providers`),
   syncMovieLetterboxd: (id) => request(`/movies/${id}/sync-letterboxd`, { method: 'POST' }),
   getDirectors: () => request('/movies/directors'),

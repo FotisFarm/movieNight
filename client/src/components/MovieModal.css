@@ -1120,6 +1120,35 @@
   color: var(--gold);
 }
 
+.movie-awards-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.movie-awards-imdb-link {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text2);
+  text-decoration: none;
+  opacity: 0.85;
+}
+
+.movie-awards-imdb-link:hover {
+  color: var(--gold);
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.movie-awards-sublabel {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+}
+
 .movie-awards-list {
   margin: 0;
   padding-left: 16px;
@@ -1129,6 +1158,41 @@
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--text);
+}
+
+.movie-awards-named {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(232, 197, 71, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.movie-awards-named-list {
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.movie-awards-loading {
+  font-size: 11px;
+  color: var(--text3);
+  font-style: italic;
+}
+
+.movie-awards-more-btn {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+  cursor: pointer;
+}
+
+.movie-awards-more-btn:hover {
+  text-decoration: underline;
 }
 
 /* ── Country / Language / Studios / Box Office Chips ── */

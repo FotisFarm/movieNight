@@ -160,6 +160,116 @@ router.get('/:id/trailer', ah(async (req, res) => {
   res.json({ trailer });
 }));
 
+// Wikidata named awards cache (24 hours TTL)
+const awardsCache = new Map();
+const AWARDS_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+function awardPriority(label) {
+  const s = String(label || '').toLowerCase();
+  if (s.includes('academy award') || s.includes('oscar')) return 0;
+  if (s.includes('palme d') || s.includes('cannes') || s.includes('golden lion') || s.includes('venice') || s.includes('golden bear') || s.includes('berlin')) return 1;
+  if (s.includes('bafta')) return 2;
+  if (s.includes('golden globe')) return 3;
+  return 4;
+}
+
+function fetchWikidataAwards(imdbId) {
+  const cleanId = String(imdbId || '').trim();
+  if (!/^tt\d{5,}$/i.test(cleanId)) {
+    return Promise.resolve({ wins: [], nominations: [] });
+  }
+  const https = require('https');
+  const sparql = `
+    SELECT ?type ?awardLabel ?year WHERE {
+      ?film wdt:P345 "${cleanId}" .
+      {
+        ?film p:P166 ?stmt .
+        ?stmt ps:P166 ?award .
+        OPTIONAL { ?stmt pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
+        BIND("win" AS ?type)
+      } UNION {
+        ?film p:P1411 ?stmt .
+        ?stmt ps:P1411 ?award .
+        OPTIONAL { ?stmt pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
+        BIND("nom" AS ?type)
+      }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    }
+  `;
+  const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+
+  return new Promise((resolve) => {
+    const req = https.get(url, {
+      headers: {
+        'Accept': 'application/sparql-results+json',
+        'User-Agent': 'MovieNightsApp/1.0 (https://github.com/FotisFarm/movieNight)',
+      },
+    }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return resolve({ wins: [], nominations: [] });
+      }
+      let data = '';
+      res.on('data', c => { data += c; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          const winMap = new Map();
+          const nomMap = new Map();
+          for (const b of (json?.results?.bindings || [])) {
+            const rawLabel = b.awardLabel?.value?.trim();
+            if (!rawLabel || /^Q\d+$/.test(rawLabel)) continue;
+            const year = b.year?.value || null;
+            const key = rawLabel.toLowerCase();
+            const entry = { label: rawLabel, year };
+            if (b.type?.value === 'win') {
+              if (!winMap.has(key) || (year && !winMap.get(key).year)) winMap.set(key, entry);
+            } else if (b.type?.value === 'nom') {
+              if (!nomMap.has(key) || (year && !nomMap.get(key).year)) nomMap.set(key, entry);
+            }
+          }
+
+          // Remove won awards from nominations list to avoid duplicates
+          for (const k of winMap.keys()) nomMap.delete(k);
+
+          const sortFn = (a, b) => awardPriority(a.label) - awardPriority(b.label) || a.label.localeCompare(b.label);
+          const fmt = (x) => (x.year ? `${x.label} (${x.year})` : x.label);
+
+          const wins = [...winMap.values()].sort(sortFn).map(fmt);
+          const nominations = [...nomMap.values()].sort(sortFn).map(fmt);
+          resolve({ wins, nominations });
+        } catch (_) {
+          resolve({ wins: [], nominations: [] });
+        }
+      });
+    });
+    req.on('error', () => resolve({ wins: [], nominations: [] }));
+    req.setTimeout(9000, () => {
+      req.destroy();
+      resolve({ wins: [], nominations: [] });
+    });
+  });
+}
+
+// GET /api/movies/:id/awards — lazily fetch named wins & nominations from Wikidata
+router.get('/:id/awards', ah(async (req, res) => {
+  const movieId = parseInt(req.params.id, 10);
+  if (!movieId) return res.status(400).json({ error: 'Invalid movie ID' });
+
+  const cached = awardsCache.get(movieId);
+  if (cached && (Date.now() - cached.cachedAt < AWARDS_CACHE_TTL)) {
+    return res.json({ wins: cached.wins, nominations: cached.nominations, source: 'wikidata' });
+  }
+
+  const movie = await db.get('SELECT id, imdb_id FROM movies WHERE id = ?', movieId);
+  if (!movie) return res.status(404).json({ error: 'Movie not found' });
+  if (!movie.imdb_id) return res.json({ wins: [], nominations: [], source: 'wikidata' });
+
+  const result = await fetchWikidataAwards(movie.imdb_id);
+  awardsCache.set(movieId, { ...result, cachedAt: Date.now() });
+  res.json({ ...result, source: 'wikidata' });
+}));
+
 // Watch providers in-memory cache (24 hours TTL, 5 mins if LB rating was null)
 const watchProvidersCache = new Map();
 const WATCH_PROVIDERS_CACHE_TTL = 24 * 60 * 60 * 1000;
