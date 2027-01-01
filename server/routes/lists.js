@@ -576,16 +576,25 @@ router.post('/:key/sync-mdblist', ah(async (req, res) => {
   const existingItemRows = await db.all(`SELECT movie_id FROM ${itemsTable} WHERE list_id = ?`, list.id);
   const existingSet = new Set(existingItemRows.map(r => r.movie_id));
 
-  const newMatchedIds = [...new Set(
+  const sourceMatchedSet = new Set(
     cross.items
-      .filter(i => i.inCatalog && i.localMovieId && !existingSet.has(i.localMovieId))
+      .filter(i => i.inCatalog && i.localMovieId)
       .map(i => i.localMovieId)
-  )];
+  );
 
-  if (newMatchedIds.length > 0) {
+  const newMatchedIds = [...sourceMatchedSet].filter(mid => !existingSet.has(mid));
+  // Safety guard: only mirror removals when the source returned a non-empty list
+  const removedIds = itemsRes.items.length > 0
+    ? [...existingSet].filter(mid => !sourceMatchedSet.has(mid))
+    : [];
+
+  if (newMatchedIds.length > 0 || removedIds.length > 0) {
     const lastPosRow = await db.get(`SELECT MAX(position) AS pos FROM ${itemsTable} WHERE list_id = ?`, list.id);
     let nextPos = (lastPosRow?.pos ?? -1) + 1;
     await db.transaction(async (tx) => {
+      for (const mid of removedIds) {
+        await tx.run(`DELETE FROM ${itemsTable} WHERE list_id = ? AND movie_id = ?`, list.id, mid);
+      }
       for (const mid of newMatchedIds) {
         await tx.run(
           `INSERT OR IGNORE INTO ${itemsTable} (list_id, movie_id, position) VALUES (?, ?, ?)`,
@@ -598,6 +607,7 @@ router.post('/:key/sync-mdblist', ah(async (req, res) => {
   res.json({
     ok: true,
     linkedNewCount: newMatchedIds.length,
+    removedCount: removedIds.length,
     linked: true,
     mdblist_id: list.mdblist_id,
     totalInSource: cross.totalInSource,

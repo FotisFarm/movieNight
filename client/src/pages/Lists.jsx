@@ -492,9 +492,12 @@ function ListDetail({ listKey, voter }) {
       const fresh = await api.getList(list.id);
       setList(fresh);
       if (res?.linked) setMdbProgress(res);
+      const changes = [];
+      if (res.linkedNewCount > 0) changes.push(`+${res.linkedNewCount} added`);
+      if (res.removedCount > 0) changes.push(`-${res.removedCount} removed`);
       toast(
-        res.linkedNewCount > 0
-          ? `Synced from MDBList · linked ${res.linkedNewCount} new film${res.linkedNewCount === 1 ? '' : 's'}`
+        changes.length > 0
+          ? `Synced from MDBList · ${changes.join(', ')}`
           : 'Synced from MDBList · list is up to date'
       );
     } catch (e) {
@@ -681,7 +684,7 @@ function ListDetail({ listKey, voter }) {
                       className="btn btn-ghost btn-xs"
                       disabled={syncingMdb || addingAllMissing}
                       onClick={syncMdbListNow}
-                      title="Fetch the latest items from MDBList and link any newly matched films"
+                      title="Mirror latest additions & removals from MDBList (films stay in your DB)"
                     >
                       {syncingMdb ? 'Syncing…' : '↻ Sync List'}
                     </button>
