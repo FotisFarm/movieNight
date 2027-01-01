@@ -363,6 +363,7 @@ router.get('/letterboxd-sync/status', ah(async (_req, res) => {
            COUNT(imdb_id) AS with_imdb,
            COUNT(letterboxd_rating) AS with_rating,
            COUNT(letterboxd_updated_at) AS with_updated_at,
+           COUNT(CASE WHEN country IS NOT NULL OR rt_critics IS NOT NULL OR metacritic IS NOT NULL THEN 1 END) AS with_mdblist_meta,
            COUNT(CASE WHEN letterboxd_updated_at >= datetime('now', '-24 hours') THEN 1 END) AS synced_last_24h
     FROM movies
   `);

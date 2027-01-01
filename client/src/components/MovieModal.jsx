@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime } from '../utils';
+import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney } from '../utils';
 import ReorderTop10Dialog from './ReorderTop10Dialog';
 import LetterboxdPill from './LetterboxdPill';
 import TrailerModal from './TrailerModal';
@@ -158,20 +158,33 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     try {
       const res = await api.syncMovieLetterboxd(movieId);
       if (res?.ok) {
-        const nextRating = res.letterboxd_rating;
-        if (nextRating != null) {
-          setMovie(prev => (prev && prev.id === movieId ? { ...prev, letterboxd_rating: nextRating } : prev));
-          onMovieUpdatedRef.current?.({ id: movieId, letterboxd_rating: nextRating });
+        const patch = { id: movieId };
+        if (res.letterboxd_rating != null) {
+          patch.letterboxd_rating = res.letterboxd_rating;
+        }
+        if (res.metadata) {
+          const metaKeys = [
+            'imdb_rating', 'rt_critics', 'rt_audience', 'metacritic', 'mdblist_score',
+            'country', 'language', 'awards', 'budget', 'revenue', 'studios',
+            'released_digital', 'certification',
+          ];
+          for (const k of metaKeys) {
+            if (res.metadata[k] != null) patch[k] = res.metadata[k];
+          }
+        }
+        if (Object.keys(patch).length > 1) {
+          setMovie(prev => (prev && prev.id === movieId ? { ...prev, ...patch } : prev));
+          onMovieUpdatedRef.current?.(patch);
         }
         setLbSyncFeedback({
           type: res.updated ? 'success' : 'info',
-          text: res.message || 'Letterboxd rating synced.',
+          text: res.message || 'Ratings & metadata synced.',
         });
       } else {
-        const isGuard = res?.status === 'decoy' || res?.status === 'blocked';
+        const isGuard = res?.status === 'decoy' || res?.status === 'blocked' || res?.status === 'rate_limited';
         setLbSyncFeedback({
           type: isGuard ? 'warning' : 'error',
-          text: res?.message || 'Could not sync Letterboxd rating.',
+          text: res?.message || 'Could not sync rating.',
         });
       }
     } catch (err) {
@@ -701,8 +714,8 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                       className={`lb-sync-mini-btn ${lbSyncing ? 'spinning' : ''}`}
                       onClick={handleSyncLetterboxd}
                       disabled={lbSyncing}
-                      title="Sync Letterboxd rating now"
-                      aria-label="Sync Letterboxd rating"
+                      title="Sync Letterboxd, critics & metadata via MDBList"
+                      aria-label="Sync Letterboxd and critics ratings"
                     >
                       ↻
                     </button>
@@ -732,6 +745,90 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                 </div>
               )}
             </div>
+
+            {/* External Critics & Consensus Ratings (MDBList) */}
+            {(movie.rt_critics != null || movie.rt_audience != null || movie.metacritic != null || movie.imdb_rating != null) && (
+              <div className="critics-strip">
+                {movie.rt_critics != null && (
+                  <div className="critic-pill" title="Rotten Tomatoes Critics (Tomatometer)">
+                    <span>{movie.rt_critics >= 60 ? '🍅' : '🤢'}</span>
+                    <span className="critic-lbl">RT</span>
+                    <strong className={movie.rt_critics >= 75 ? 'score-high' : movie.rt_critics >= 60 ? 'score-mid' : 'score-low'}>
+                      {movie.rt_critics}%
+                    </strong>
+                  </div>
+                )}
+                {movie.rt_audience != null && (
+                  <div className="critic-pill" title="Rotten Tomatoes Audience (Popcornmeter)">
+                    <span>🍿</span>
+                    <span className="critic-lbl">Aud</span>
+                    <strong className={movie.rt_audience >= 75 ? 'score-high' : movie.rt_audience >= 60 ? 'score-mid' : 'score-low'}>
+                      {movie.rt_audience}%
+                    </strong>
+                  </div>
+                )}
+                {movie.metacritic != null && (
+                  <div className="critic-pill" title="Metacritic Metascore">
+                    <span className={`mc-badge ${movie.metacritic >= 61 ? 'mc-high' : movie.metacritic >= 40 ? 'mc-mid' : 'mc-low'}`}>
+                      {movie.metacritic}
+                    </span>
+                    <span className="critic-lbl">Meta</span>
+                  </div>
+                )}
+                {movie.imdb_rating != null && (
+                  <div className="critic-pill" title="IMDb Rating">
+                    <span className="imdb-logo" style={{ fontSize: 8.5 }}>IMDb</span>
+                    <strong>{Number(movie.imdb_rating).toFixed(1)}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Awards Banner */}
+            {movie.awards && (
+              <div className="movie-awards-banner" title={movie.awards}>
+                <span className="movie-awards-icon">🏆</span>
+                <span className="movie-awards-text">{movie.awards}</span>
+              </div>
+            )}
+
+            {/* Country, Language, Studios, Box Office & Digital Release */}
+            {(movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital) && (
+              <div className="movie-meta-chips">
+                {movie.country && (
+                  <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
+                    {countryFlag(movie.country)} {countryName(movie.country)}
+                  </span>
+                )}
+                {movie.language && (
+                  <span className="movie-meta-chip" title={`Language: ${languageName(movie.language)}`}>
+                    🗣️ {languageName(movie.language)}
+                  </span>
+                )}
+                {movie.released_digital && (
+                  <span
+                    className={`movie-meta-chip ${movie.released_digital <= new Date().toISOString().slice(0, 10) ? 'chip-digital-live' : 'chip-digital-soon'}`}
+                    title={`Digital release: ${movie.released_digital}`}
+                  >
+                    📺 {movie.released_digital <= new Date().toISOString().slice(0, 10) ? `Digital ${movie.released_digital}` : `Digital ${movie.released_digital}`}
+                  </span>
+                )}
+                {(movie.budget || movie.revenue) && (
+                  <span className="movie-meta-chip" title={`Budget: ${formatMoney(movie.budget) || 'N/A'} · Box Office: ${formatMoney(movie.revenue) || 'N/A'}`}>
+                    💰 {movie.budget && movie.revenue
+                      ? `${formatMoney(movie.budget)} → ${formatMoney(movie.revenue)}`
+                      : movie.revenue
+                        ? `${formatMoney(movie.revenue)} BO`
+                        : `${formatMoney(movie.budget)} budget`}
+                  </span>
+                )}
+                {Array.isArray(movie.studios) && movie.studios.slice(0, 3).map(s => (
+                  <span key={s} className="movie-meta-chip chip-studio" title={`Studio: ${s}`}>
+                    🏢 {s}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {lbSyncFeedback && (
               <div className={`lb-sync-feedback lb-sync-${lbSyncFeedback.type}`} role="status">

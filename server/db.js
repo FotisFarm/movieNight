@@ -305,6 +305,19 @@ async function init() {
   // Letterboxd rating (5-star scale with 2 decimals)
   try { await client.execute('ALTER TABLE movies ADD COLUMN letterboxd_rating REAL DEFAULT NULL'); } catch (_) {}
   try { await client.execute('ALTER TABLE movies ADD COLUMN letterboxd_updated_at TEXT DEFAULT NULL'); } catch (_) {}
+  // MDBList enriched critics, country, awards, box office, studios & digital release metadata
+  try { await client.execute('ALTER TABLE movies ADD COLUMN rt_critics INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN rt_audience INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN metacritic INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN mdblist_score INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN country TEXT DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN language TEXT DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN awards TEXT DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN budget INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN revenue INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN studios TEXT DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN released_digital TEXT DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE movies ADD COLUMN certification TEXT DEFAULT NULL'); } catch (_) {}
   // TMDB keywords & thematic metadata
   try { await client.execute('ALTER TABLE movies ADD COLUMN keywords TEXT DEFAULT NULL'); } catch (_) {}
   try {

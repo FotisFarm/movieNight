@@ -80,38 +80,172 @@ function extractMdbListLetterboxd(item, { isBatch = false } = {}) {
   };
 }
 
+function extractMdbListMetadata(item, { isBatch = false } = {}) {
+  if (!item || typeof item !== 'object') return null;
+  const ratings = Array.isArray(item.ratings) ? item.ratings : [];
+  const findRating = (src) => ratings.find(r => r && r.source === src);
+
+  const lb = extractMdbListLetterboxd(item, { isBatch });
+
+  const imdbObj = findRating('imdb');
+  const imdbRating = (imdbObj && typeof imdbObj.value === 'number' && !isNaN(imdbObj.value) && imdbObj.value > 0 && imdbObj.value <= 10)
+    ? Math.round(imdbObj.value * 10) / 10
+    : null;
+
+  const rtObj = findRating('tomatoes');
+  const rtCritics = (rtObj && typeof rtObj.value === 'number' && !isNaN(rtObj.value) && rtObj.value >= 0 && rtObj.value <= 100)
+    ? Math.round(rtObj.value)
+    : null;
+
+  const popObj = findRating('popcorn');
+  const rtAudience = (popObj && typeof popObj.value === 'number' && !isNaN(popObj.value) && popObj.value >= 0 && popObj.value <= 100)
+    ? Math.round(popObj.value)
+    : null;
+
+  const mcObj = findRating('metacritic');
+  const metacritic = (mcObj && typeof mcObj.value === 'number' && !isNaN(mcObj.value) && mcObj.value >= 0 && mcObj.value <= 100)
+    ? Math.round(mcObj.value)
+    : null;
+
+  const mdblistScore = (typeof item.score_average === 'number' && !isNaN(item.score_average) && item.score_average > 0)
+    ? Math.round(item.score_average)
+    : ((typeof item.score === 'number' && !isNaN(item.score) && item.score > 0) ? Math.round(item.score) : null);
+
+  const country = (typeof item.country === 'string' && item.country.trim())
+    ? item.country.trim().toUpperCase().slice(0, 8)
+    : null;
+
+  const rawLang = (typeof item.spoken_language === 'string' && item.spoken_language.trim())
+    ? item.spoken_language.trim()
+    : ((typeof item.language === 'string' && item.language.trim()) ? item.language.trim() : null);
+  const language = rawLang ? rawLang.toLowerCase().slice(0, 12) : null;
+
+  const awards = (typeof item.awards === 'string' && item.awards.trim())
+    ? item.awards.trim()
+    : null;
+
+  const budget = (typeof item.budget === 'number' && !isNaN(item.budget) && item.budget > 0)
+    ? Math.round(item.budget)
+    : null;
+
+  const revenue = (typeof item.revenue === 'number' && !isNaN(item.revenue) && item.revenue > 0)
+    ? Math.round(item.revenue)
+    : null;
+
+  const studioNames = Array.isArray(item.production_companies)
+    ? [...new Set(item.production_companies
+        .map(c => (typeof c === 'string' ? c : c?.name))
+        .map(s => (s ? String(s).trim() : ''))
+        .filter(Boolean))].slice(0, 5)
+    : [];
+  const studios = studioNames.length > 0 ? studioNames : null;
+
+  const releasedDigital = (typeof item.released_digital === 'string' && /^\d{4}-\d{2}-\d{2}/.test(item.released_digital.trim()))
+    ? item.released_digital.trim().slice(0, 10)
+    : null;
+
+  const certification = (typeof item.certification === 'string' && item.certification.trim())
+    ? item.certification.trim().slice(0, 24)
+    : null;
+
+  return {
+    letterboxd_rating: lb ? lb.rating : null,
+    letterboxd_votes: lb ? lb.votes : null,
+    imdb_rating: imdbRating,
+    rt_critics: rtCritics,
+    rt_audience: rtAudience,
+    metacritic,
+    mdblist_score: mdblistScore,
+    country,
+    language,
+    awards,
+    budget,
+    revenue,
+    studios,
+    released_digital: releasedDigital,
+    certification,
+  };
+}
+
+async function persistMdbListMetadata(db, movieId, meta, { stampTimestamp = true } = {}) {
+  if (!meta) return false;
+  const sets = [];
+  const params = [];
+
+  const add = (col, val) => {
+    if (val !== null && val !== undefined) {
+      sets.push(`${col} = ?`);
+      params.push(val);
+    }
+  };
+
+  add('letterboxd_rating', meta.letterboxd_rating);
+  add('imdb_rating', meta.imdb_rating);
+  add('rt_critics', meta.rt_critics);
+  add('rt_audience', meta.rt_audience);
+  add('metacritic', meta.metacritic);
+  add('mdblist_score', meta.mdblist_score);
+  add('country', meta.country);
+  add('language', meta.language);
+  add('awards', meta.awards);
+  add('budget', meta.budget);
+  add('revenue', meta.revenue);
+  add('studios', meta.studios ? JSON.stringify(meta.studios) : null);
+  add('released_digital', meta.released_digital);
+  add('certification', meta.certification);
+
+  if (stampTimestamp) {
+    sets.push("letterboxd_updated_at = datetime('now')");
+  }
+
+  if (sets.length === 0) return false;
+  params.push(movieId);
+  await db.run(`UPDATE movies SET ${sets.join(', ')} WHERE id = ?`, ...params);
+  return true;
+}
+
 async function fetchLetterboxdFromMdbList(imdbId) {
   const apiKey = getMdbListApiKey();
-  if (!apiKey) return { rating: null, status: 'no_api_key', source: 'mdblist' };
+  if (!apiKey) return { rating: null, status: 'no_api_key', source: 'mdblist', metadata: null };
   const cleanId = String(imdbId || '').trim();
-  if (!cleanId) return { rating: null, status: 'invalid_id', source: 'mdblist' };
+  if (!cleanId) return { rating: null, status: 'invalid_id', source: 'mdblist', metadata: null };
 
   const res = await mdblistRequest('GET', `/imdb/movie/${encodeURIComponent(cleanId)}?apikey=${encodeURIComponent(apiKey)}`);
 
   if (res.statusCode === 429) {
-    return { rating: null, status: 'rate_limited', httpStatus: 429, source: 'mdblist', remaining: res.remaining, limit: res.limit };
+    return { rating: null, status: 'rate_limited', httpStatus: 429, source: 'mdblist', metadata: null, remaining: res.remaining, limit: res.limit };
   }
   if (res.statusCode === 401 || res.statusCode === 403) {
-    return { rating: null, status: 'auth_error', httpStatus: res.statusCode, source: 'mdblist' };
+    return { rating: null, status: 'auth_error', httpStatus: res.statusCode, source: 'mdblist', metadata: null };
   }
   if (res.statusCode === 404) {
-    return { rating: null, status: 'not_found', httpStatus: 404, source: 'mdblist', remaining: res.remaining, limit: res.limit };
+    return { rating: null, status: 'not_found', httpStatus: 404, source: 'mdblist', metadata: null, remaining: res.remaining, limit: res.limit };
   }
   if (res.statusCode !== 200 || !res.json) {
-    return { rating: null, status: 'error', httpStatus: res.statusCode, source: 'mdblist' };
+    return { rating: null, status: 'error', httpStatus: res.statusCode, source: 'mdblist', metadata: null };
   }
 
-  const lb = extractMdbListLetterboxd(res.json, { isBatch: false });
-  if (!lb) {
-    return { rating: null, status: 'not_found', httpStatus: 200, source: 'mdblist', remaining: res.remaining, limit: res.limit };
+  const metadata = extractMdbListMetadata(res.json, { isBatch: false });
+  if (!metadata || metadata.letterboxd_rating == null) {
+    const hasOtherMeta = Boolean(metadata && (metadata.rt_critics != null || metadata.metacritic != null || metadata.country || metadata.awards || metadata.released_digital));
+    return {
+      rating: null,
+      status: hasOtherMeta ? 'partial' : 'not_found',
+      httpStatus: 200,
+      source: 'mdblist',
+      metadata,
+      remaining: res.remaining,
+      limit: res.limit,
+    };
   }
 
   return {
-    rating: lb.rating,
-    votes: lb.votes,
+    rating: metadata.letterboxd_rating,
+    votes: metadata.letterboxd_votes,
     status: 'ok',
     httpStatus: 200,
     source: 'mdblist',
+    metadata,
     remaining: res.remaining,
     limit: res.limit,
   };
@@ -144,9 +278,13 @@ async function fetchLetterboxdBatchFromMdbList(imdbIds) {
   for (const item of res.json) {
     const imdb = item?.ids?.imdb || item?.imdbid;
     if (!imdb) continue;
-    const lb = extractMdbListLetterboxd(item, { isBatch: true });
-    if (lb) {
-      map.set(String(imdb).trim(), lb);
+    const meta = extractMdbListMetadata(item, { isBatch: true });
+    if (meta) {
+      map.set(String(imdb).trim(), {
+        rating: meta.letterboxd_rating,
+        votes: meta.letterboxd_votes,
+        metadata: meta,
+      });
     }
   }
 
@@ -260,6 +398,8 @@ module.exports = {
   fetchLetterboxdRatingDetailed,
   fetchLetterboxdBatchFromMdbList,
   extractMdbListLetterboxd,
+  extractMdbListMetadata,
+  persistMdbListMetadata,
   getMdbListApiKey,
   DECOY_RATING,
 };

@@ -11,6 +11,7 @@ const db = require('./db');
 const {
   fetchLetterboxdRatingDetailed,
   fetchLetterboxdBatchFromMdbList,
+  persistMdbListMetadata,
   getMdbListApiKey,
   DECOY_RATING,
 } = require('./letterboxd');
@@ -147,18 +148,12 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
         for (const movie of chunk) {
           const cleanImdb = String(movie.imdb_id || '').trim();
           const entry = batchRes.map.get(cleanImdb);
-          if (entry && entry.rating != null) {
-            if (entry.rating !== movie.letterboxd_rating) {
-              await db.run(
-                "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
-                entry.rating, movie.id
-              );
+          if (entry && entry.metadata) {
+            const ratingChanged = entry.rating != null && entry.rating !== movie.letterboxd_rating;
+            await persistMdbListMetadata(db, movie.id, entry.metadata, { stampTimestamp: true });
+            if (ratingChanged || entry.metadata.country || entry.metadata.rt_critics != null || entry.metadata.metacritic != null) {
               lastRunInfo.updatedCount++;
             } else {
-              await db.run(
-                "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
-                movie.id
-              );
               lastRunInfo.skippedCount++;
             }
           } else {

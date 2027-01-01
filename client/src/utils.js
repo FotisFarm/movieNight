@@ -127,3 +127,63 @@ export function matchesMovieSearch(movie, searchQuery) {
   const corpus = corpusPieces.join(' ');
   return normalizedTokens.every(token => corpus.includes(token));
 }
+
+const SPECIAL_COUNTRY_NAMES = {
+  SU: 'Soviet Union',
+  YU: 'Yugoslavia',
+  CS: 'Czechoslovakia',
+  DD: 'East Germany',
+  XC: 'Czechoslovakia',
+  XG: 'East Germany',
+  XI: 'Northern Ireland',
+  XK: 'Kosovo',
+  UK: 'United Kingdom',
+};
+
+let regionDisplayNames = null;
+let languageDisplayNames = null;
+try {
+  if (typeof Intl !== 'undefined' && Intl.DisplayNames) {
+    regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+    languageDisplayNames = new Intl.DisplayNames(['en'], { type: 'language' });
+  }
+} catch (_) {}
+
+export function countryFlag(code) {
+  if (!code || typeof code !== 'string') return '🌍';
+  let c = code.trim().toUpperCase();
+  if (c === 'UK') c = 'GB';
+  if (c === 'SU') return '🚩';
+  if (!/^[A-Z]{2}$/.test(c)) return '🌍';
+  return String.fromCodePoint(...[...c].map(ch => 0x1f1e6 + ch.charCodeAt(0) - 65));
+}
+
+export function countryName(code) {
+  if (!code || typeof code !== 'string') return '';
+  const c = code.trim().toUpperCase();
+  if (SPECIAL_COUNTRY_NAMES[c]) return SPECIAL_COUNTRY_NAMES[c];
+  try {
+    const resolved = regionDisplayNames?.of(c === 'UK' ? 'GB' : c);
+    if (resolved && resolved !== c) return resolved;
+  } catch (_) {}
+  return c;
+}
+
+export function languageName(code) {
+  if (!code || typeof code !== 'string') return '';
+  const c = code.trim().toLowerCase();
+  try {
+    const resolved = languageDisplayNames?.of(c);
+    if (resolved && resolved !== c) return resolved;
+  } catch (_) {}
+  return c.toUpperCase();
+}
+
+export function formatMoney(amount) {
+  if (amount == null || isNaN(amount) || Number(amount) <= 0) return null;
+  const n = Number(amount);
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2).replace(/\.00$/, '')}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
+  return `$${n}`;
+}

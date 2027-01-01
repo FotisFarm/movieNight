@@ -6,6 +6,7 @@ import UserAvatar from '../components/UserAvatar';
 import MovieModal from '../components/MovieModal';
 import DirectorYearModal from '../components/DirectorYearModal';
 import { RECAP_PRESETS, getRecapLabel } from '../components/Header';
+import { countryFlag, countryName, formatMoney } from '../utils';
 import './Recap.css';
 
 export default function Recap({ voter, user }) {
@@ -51,6 +52,13 @@ export default function Recap({ voter, user }) {
     if (!Array.isArray(movieIds) || movieIds.length === 0) return;
     setIsPaused(true);
     setModalDirector({ type: 'recap', name: title, movieIds });
+  }, []);
+
+  const openCountryModal = useCallback((code, movieIds = null, e = null) => {
+    if (e) e.stopPropagation();
+    if (!code) return;
+    setIsPaused(true);
+    setModalDirector({ type: 'country', name: code, movieIds });
   }, []);
 
   const recapInfo = getRecapLabel(recap);
@@ -1064,6 +1072,70 @@ export default function Recap({ voter, user }) {
                         <span>{i + 1}. {d.name} ({d.count} films)</span>
                         <span className="recap-director-row-right">
                           <strong style={{ color: 'var(--gold)' }}>{d.avgScore}</strong>
+                          <span className="recap-row-arrow">↗</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Box Office King (MDBList) */}
+              {data.groupStats.boxOfficeKing && (
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.boxOfficeKing.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.boxOfficeKing.id)}
+                  title="Open movie details"
+                >
+                  <div className="recap-super-tag gold">💰 Box Office King</div>
+                  <div className="recap-super-title">{data.groupStats.boxOfficeKing.title} ({data.groupStats.boxOfficeKing.year || ''})</div>
+                  <div className="recap-super-meta">Highest-grossing film watched · Club Avg {data.groupStats.boxOfficeKing.meanScore}/10</div>
+                  <div className="recap-super-stat-row">
+                    <span style={{ color: 'var(--text3)' }}>Worldwide Box Office</span>
+                    <strong style={{ color: 'var(--gold)' }}>{formatMoney(data.groupStats.boxOfficeKing.revenue)}</strong>
+                  </div>
+                </div>
+              )}
+
+              {/* Indie Darling (Lowest Budget) */}
+              {data.groupStats.indieDarling && data.groupStats.indieDarling.id !== data.groupStats.boxOfficeKing?.id && (
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.indieDarling.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.indieDarling.id)}
+                  title="Open movie details"
+                >
+                  <div className="recap-super-tag green">🎞️ Indie Darling</div>
+                  <div className="recap-super-title">{data.groupStats.indieDarling.title} ({data.groupStats.indieDarling.year || ''})</div>
+                  <div className="recap-super-meta">Smallest production budget · Club Avg {data.groupStats.indieDarling.meanScore}/10</div>
+                  <div className="recap-super-stat-row">
+                    <span style={{ color: 'var(--text3)' }}>Production Budget</span>
+                    <strong style={{ color: '#3fb950' }}>{formatMoney(data.groupStats.indieDarling.budget)}</strong>
+                  </div>
+                </div>
+              )}
+
+              {/* World Cinema Top Countries */}
+              {data.groupStats.topCountries && data.groupStats.topCountries.length > 0 && (
+                <div className="recap-super-card">
+                  <div className="recap-super-tag blue">🌍 World Cinema Passport</div>
+                  <div className="recap-directors-list">
+                    {data.groupStats.topCountries.map((c, i) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        className="recap-director-row recap-director-row-clickable"
+                        onClick={() => openCountryModal(c.code, c.movieIds || data.groupStats.scopedMovieIds || null)}
+                        title={`View films from ${countryName(c.code)} in this recap`}
+                      >
+                        <span>{i + 1}. {countryFlag(c.code)} {countryName(c.code)} ({c.count} {c.count === 1 ? 'film' : 'films'})</span>
+                        <span className="recap-director-row-right">
+                          <strong>{c.avgScore}</strong>
                           <span className="recap-row-arrow">↗</span>
                         </span>
                       </button>

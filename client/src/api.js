@@ -32,6 +32,8 @@ export const api = {
   syncMovieLetterboxd: (id) => request(`/movies/${id}/sync-letterboxd`, { method: 'POST' }),
   getDirectors: () => request('/movies/directors'),
   getKeywords: () => request('/movies/keywords'),
+  getCountries: () => request('/movies/countries'),
+  getStudios: () => request('/movies/studios'),
   imdbSearch: (title, year) => request(`/movies/imdb-search?title=${encodeURIComponent(title)}&year=${encodeURIComponent(year || '')}`),
   imdbDetail: (imdbId) => request(`/movies/imdb-detail?imdbId=${encodeURIComponent(imdbId)}`),
   reorderTop10: (order, voter) => request('/movies/top10', { method: 'PUT', body: voter ? { order, voter } : { order } }),

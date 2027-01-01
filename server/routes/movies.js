@@ -3,7 +3,7 @@ const db = require('../db');
 const { rankBonus } = require('../scoring');
 const { lookupImdb, searchImdb, getImdbById, extractImdbId } = require('../omdb');
 const { findByImdbId, lookupPosterPath, lookupBackdropPath, lookupMediaPaths, getMovieDetails, lookupMovieRuntime, getMovieTrailer, getMovieWatchProviders, getMovieKeywords } = require('../tmdb');
-const { fetchLetterboxdRating, fetchLetterboxdRatingDetailed, DECOY_RATING } = require('../letterboxd');
+const { fetchLetterboxdRating, fetchLetterboxdRatingDetailed, persistMdbListMetadata, DECOY_RATING } = require('../letterboxd');
 const ah = require('../asyncHandler');
 const { enrichMovie, enrichMoviesBatch } = require('../enrich');
 
@@ -20,7 +20,7 @@ function isUserAdmin(req) {
 
 // GET /api/movies
 router.get('/', ah(async (req, res) => {
-  const { search, director, year, yearMin, yearMax, voter, voters, mn, watchlist, rated, minVoters, maxVoters, stream, provider, runtimeMin, runtimeMax, minLb, maxLb, keyword } = req.query;
+  const { search, director, year, yearMin, yearMax, voter, voters, mn, watchlist, rated, minVoters, maxVoters, stream, provider, runtimeMin, runtimeMax, minLb, maxLb, keyword, country, studio, awards } = req.query;
 
   let query = 'SELECT * FROM movies WHERE 1=1';
   const params = [];
@@ -43,6 +43,17 @@ router.get('/', ah(async (req, res) => {
     const kw = keyword.trim().toLowerCase();
     query += ' AND (EXISTS (SELECT 1 FROM movie_keywords mk WHERE mk.movie_id = movies.id AND mk.keyword = ?) OR movies.keywords LIKE ?)';
     params.push(kw, `%"${kw}"%`);
+  }
+  if (country) {
+    query += ' AND UPPER(movies.country) = UPPER(?)';
+    params.push(String(country).trim());
+  }
+  if (studio) {
+    query += ' AND movies.studios LIKE ?';
+    params.push(`%"${String(studio).trim()}"%`);
+  }
+  if (awards === '1') {
+    query += " AND (movies.awards IS NOT NULL AND movies.awards != '')";
   }
 
   const groupId = req.group?.id || 1;
@@ -272,6 +283,20 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
     });
   }
 
+  if (result.status === 'partial' && result.metadata) {
+    await persistMdbListMetadata(db, movieId, result.metadata, { stampTimestamp: true });
+    return res.json({
+      ok: true,
+      status: 'updated',
+      source: result.source || 'mdblist',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      metadata: result.metadata,
+      updated: true,
+      message: 'Synced critics & film metadata (Letterboxd score not yet indexed).',
+    });
+  }
+
   if (result.status !== 'ok' || result.rating == null) {
     return res.json({
       ok: false,
@@ -286,22 +311,31 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
   const newRating = result.rating;
   const updated = previousRating !== newRating;
 
-  await db.run(
-    "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
-    newRating,
-    movieId
-  );
+  if (result.metadata) {
+    await persistMdbListMetadata(db, movieId, result.metadata, { stampTimestamp: true });
+  } else {
+    await db.run(
+      "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
+      newRating,
+      movieId
+    );
+  }
 
   const cached = watchProvidersCache.get(movieId);
   if (cached) {
     watchProvidersCache.set(movieId, { ...cached, letterboxdRating: newRating, cachedAt: Date.now() });
   }
 
+  const metaBits = [];
+  if (result.metadata?.rt_critics != null) metaBits.push(`RT ${result.metadata.rt_critics}%`);
+  if (result.metadata?.metacritic != null) metaBits.push(`MC ${result.metadata.metacritic}`);
+  const metaSuffix = metaBits.length ? ` · ${metaBits.join(' · ')}` : '';
+
   const message = updated
     ? (previousRating != null
-        ? `Updated: ${previousRating.toFixed(2)} → ${newRating.toFixed(2)} ★`
-        : `Synced: ${newRating.toFixed(2)} ★`)
-    : `Already up to date (${newRating.toFixed(2)} ★)`;
+        ? `Updated: ${previousRating.toFixed(2)} → ${newRating.toFixed(2)} ★${metaSuffix}`
+        : `Synced: ${newRating.toFixed(2)} ★${metaSuffix}`)
+    : `Up to date (${newRating.toFixed(2)} ★)${metaSuffix}`;
 
   res.json({
     ok: true,
@@ -309,6 +343,7 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
     source: result.source || 'mdblist',
     letterboxd_rating: newRating,
     previous_rating: previousRating,
+    metadata: result.metadata || null,
     updated,
     message,
   });
@@ -363,6 +398,41 @@ router.post('/:id/watchlist-vote', ah(async (req, res) => {
 router.get('/directors', ah(async (_req, res) => {
   const rows = await db.all("SELECT DISTINCT director FROM movies WHERE director != '' ORDER BY director COLLATE NOCASE");
   res.json(rows.map(r => r.director));
+}));
+
+// GET /api/movies/countries — distinct populated ISO country codes with film counts
+router.get('/countries', ah(async (_req, res) => {
+  const rows = await db.all(`
+    SELECT UPPER(country) AS country, COUNT(*) AS count
+    FROM movies
+    WHERE country IS NOT NULL AND country != ''
+    GROUP BY UPPER(country)
+    ORDER BY count DESC, country ASC
+  `);
+  res.json(rows);
+}));
+
+// GET /api/movies/studios — distinct production companies with film counts (min 2 films)
+router.get('/studios', ah(async (_req, res) => {
+  const all = await db.all("SELECT studios FROM movies WHERE studios IS NOT NULL AND studios != ''");
+  const counts = {};
+  for (const row of all) {
+    try {
+      const list = typeof row.studios === 'string' ? JSON.parse(row.studios) : row.studios;
+      if (Array.isArray(list)) {
+        for (const s of list) {
+          const name = String(s || '').trim();
+          if (name) counts[name] = (counts[name] || 0) + 1;
+        }
+      }
+    } catch (_) {}
+  }
+  const rows = Object.entries(counts)
+    .filter(([, count]) => count >= 2)
+    .map(([studio, count]) => ({ studio, count }))
+    .sort((a, b) => b.count - a.count || a.studio.localeCompare(b.studio))
+    .slice(0, 150);
+  res.json(rows);
 }));
 
 let cachedKeywords = null;

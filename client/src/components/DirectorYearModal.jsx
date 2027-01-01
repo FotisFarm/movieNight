@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '../api';
 import MovieCard from './MovieCard';
 import MovieModal from './MovieModal';
-import { fmt, scoreClass } from '../utils';
+import { fmt, scoreClass, countryFlag, countryName } from '../utils';
 import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
 import './DirectorYearModal.css';
@@ -25,6 +25,8 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
       type === 'director' ? { director: value }
       : type === 'decade' ? { yearMin: value, yearMax: value + 9 }
       : type === 'keyword' ? { keyword: value }
+      : type === 'country' ? { country: value }
+      : type === 'studio' ? { studio: value }
       : type === 'recap' ? {}
       : { year: value };
     if (mnOnly) param.mn = '1';
@@ -84,9 +86,21 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
       <div className="modal dy-modal">
         <div className="modal-header">
           <div className="modal-header-text">
-            <div className="modal-title">{type === 'decade' ? `${value}s` : type === 'keyword' ? `🏷️ ${value}` : value}</div>
+            <div className="modal-title">
+              {type === 'decade' ? `${value}s`
+                : type === 'keyword' ? `🏷️ ${value}`
+                : type === 'country' ? `${countryFlag(value)} ${countryName(value)}`
+                : type === 'studio' ? `🏢 ${value}`
+                : value}
+            </div>
             <div className="modal-sub">
-              {type === 'director' ? 'Director' : type === 'decade' ? 'Decade' : type === 'keyword' ? 'Theme' : type === 'recap' ? 'Recap' : 'Year'}
+              {type === 'director' ? 'Director'
+                : type === 'decade' ? 'Decade'
+                : type === 'keyword' ? 'Theme'
+                : type === 'country' ? 'Country'
+                : type === 'studio' ? 'Studio'
+                : type === 'recap' ? 'Recap'
+                : 'Year'}
               {periodLabel ? ` · ${periodLabel}` : ''}
               {mnOnly ? ' · MN only' : ''}
               {' · '}

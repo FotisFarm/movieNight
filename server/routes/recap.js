@@ -42,6 +42,11 @@ function formatMovieStat(m) {
     letterboxdRating: round(m.letterboxd_rating, 2),
     letterboxd10: m.letterboxd_rating != null ? round(Number(m.letterboxd_rating) * 2, 1) : null,
     imdb_rating: round(m.imdb_rating, 1),
+    rt_critics: m.rt_critics ?? null,
+    metacritic: m.metacritic ?? null,
+    country: m.country || null,
+    budget: m.budget ?? null,
+    revenue: m.revenue ?? null,
     voterCount: m.voterCount,
     count: m.voterCount,
     meanScore: round(m.meanScore, 1),
@@ -359,6 +364,11 @@ router.get('/', async (req, res) => {
         backdrop_path: m.backdrop_path,
         letterboxd_rating: m.letterboxd_rating,
         imdb_rating: m.imdb_rating,
+        rt_critics: m.rt_critics ?? null,
+        metacritic: m.metacritic ?? null,
+        country: m.country || null,
+        budget: m.budget ?? null,
+        revenue: m.revenue ?? null,
         voterCount: scores.length,
         meanScore: mean,
         boost,
@@ -602,6 +612,28 @@ router.get('/', async (req, res) => {
       .sort((a, b) => b.avgScore - a.avgScore || b.count - a.count)
       .slice(0, 5);
 
+    // MDBList enriched Recap awards: Box Office King, Indie Darling & Top Countries
+    const withRevenue = movieStats.filter(m => m.revenue && Number(m.revenue) > 0).sort((a, b) => Number(b.revenue) - Number(a.revenue));
+    const boxOfficeKing = formatMovieStat(withRevenue[0] || null);
+
+    const withBudget = movieStats.filter(m => m.budget && Number(m.budget) >= 50000).sort((a, b) => Number(a.budget) - Number(b.budget));
+    const indieDarling = formatMovieStat(withBudget[0] || null);
+
+    const countryMap = new Map();
+    for (const ms of movieStats) {
+      if (!ms.country) continue;
+      const c = String(ms.country).trim().toUpperCase();
+      if (!countryMap.has(c)) countryMap.set(c, { count: 0, totalFair: 0, movieIds: [] });
+      const cur = countryMap.get(c);
+      cur.count++;
+      cur.totalFair += ms.fairBoosted;
+      cur.movieIds.push(ms.id);
+    }
+    const topCountries = [...countryMap.entries()]
+      .map(([code, d]) => ({ code, count: d.count, avgScore: round(d.totalFair / d.count, 2), movieIds: d.movieIds }))
+      .sort((a, b) => b.count - a.count || b.avgScore - a.avgScore)
+      .slice(0, 5);
+
     res.json({
       group: {
         id: group.id,
@@ -625,6 +657,9 @@ router.get('/', async (req, res) => {
         overratedFlop,
         marathon,
         sprint,
+        boxOfficeKing,
+        indieDarling,
+        topCountries,
         topDirectors,
         topRatedDirectors,
         scopedMovieIds: movieStats.map(m => m.id),

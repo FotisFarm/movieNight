@@ -1186,7 +1186,9 @@ export default function Admin() {
               <div className="admin-stat-sub">
                 {syncData?.sync?.isRunning
                   ? `Checking: ${syncData.sync.currentProgress?.movieTitle || 'In progress'}`
-                  : 'Automatic background synchronization'}
+                  : (syncData?.sync?.config?.autoSchedulerEnabled
+                      ? `Daily auto-sync ON (${syncData?.sync?.config?.provider === 'mdblist' ? 'MDBList' : 'HTML'})`
+                      : `Manual only — daily auto-sync OFF (${syncData?.sync?.config?.provider === 'mdblist' ? 'MDBList Batch API' : 'HTML fallback'})`)}
               </div>
             </div>
 
@@ -1201,11 +1203,11 @@ export default function Admin() {
             </div>
 
             <div className="admin-stat-card">
-              <div className="admin-stat-label">Synced in Last 24h</div>
+              <div className="admin-stat-label">MDBList Enriched</div>
               <div className="admin-stat-value" style={{ color: 'var(--accent)' }}>
-                {syncData?.catalog?.synced_last_24h ?? 0}
+                🌍 {syncData?.catalog?.with_mdblist_meta ?? 0}
               </div>
-              <div className="admin-stat-sub">Up to date with Letterboxd</div>
+              <div className="admin-stat-sub">Critics, countries, awards & box office</div>
             </div>
 
             <div className="admin-stat-card">
@@ -1225,7 +1227,7 @@ export default function Admin() {
                   <span>🔄</span> Letterboxd Synchronization Manager
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text2)' }}>
-                  Keeps Letterboxd community star ratings updated across the entire catalog once a day.
+                  Manually syncs Letterboxd, Rotten Tomatoes, Metacritic, IMDb, Country, Awards, Studios & Box Office via MDBList batch API (~12 requests for the full catalog). Daily auto-sync is OFF.
                 </p>
               </div>
 

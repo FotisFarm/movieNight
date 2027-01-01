@@ -13,7 +13,7 @@ import DirectorYearModal from '../components/DirectorYearModal';
 import RankIcon from '../components/RankIcon';
 import { useToast } from '../hooks/useToast.jsx';
 import { useAppConfig } from '../AppConfigContext';
-import { fmt, scoreClass } from '../utils';
+import { fmt, scoreClass, countryFlag, countryName, formatMoney } from '../utils';
 import { useRankMap } from '../hooks/useRankMap';
 import './Stats.css';
 
@@ -162,6 +162,75 @@ function computeGlobalStats(movies, voters, totalVoters) {
     .map(([dec, s]) => ({ dec: parseInt(dec), count: s.length, mean: avg(s) }))
     .sort((a, b) => b.mean - a.mean)[0] ?? null;
 
+  // MDBList enriched insights (World Cinema, Club vs Critics, Top Studios, Box Office)
+  const countryMap = {};
+  for (const m of scored) {
+    if (!m.country) continue;
+    const c = String(m.country).trim().toUpperCase();
+    if (!c) continue;
+    if (!countryMap[c]) countryMap[c] = [];
+    countryMap[c].push(m.fairBoosted);
+  }
+  const countryStats = Object.entries(countryMap)
+    .map(([code, s]) => ({ code, count: s.length, mean: avg(s) }));
+  const topCountriesWatched = [...countryStats]
+    .sort((a, b) => b.count - a.count || b.mean - a.mean)
+    .slice(0, 8);
+  const topCountriesRated = [...countryStats]
+    .filter(c => c.count >= 2)
+    .sort((a, b) => b.mean - a.mean || b.count - a.count)
+    .slice(0, 6);
+
+  const studioMap = {};
+  for (const m of scored) {
+    const list = Array.isArray(m.studios) ? m.studios : [];
+    for (const s of list) {
+      if (!s) continue;
+      if (!studioMap[s]) studioMap[s] = [];
+      studioMap[s].push(m.fairBoosted);
+    }
+  }
+  const topStudios = Object.entries(studioMap)
+    .filter(([, s]) => s.length >= 2)
+    .map(([name, s]) => ({ name, count: s.length, mean: avg(s) }))
+    .sort((a, b) => b.count - a.count || b.mean - a.mean)
+    .slice(0, 8);
+
+  const withCritics = scored
+    .filter(m => m.fairScore != null && (m.metacritic != null || m.rt_critics != null))
+    .map(m => {
+      const critic10 = m.metacritic != null ? m.metacritic / 10 : m.rt_critics / 10;
+      const criticSource = m.metacritic != null ? 'Metacritic' : 'RT';
+      const criticRaw = m.metacritic != null ? `${m.metacritic}` : `${m.rt_critics}%`;
+      return { ...m, critic10, criticSource, criticRaw, criticDelta: m.fairScore - critic10 };
+    });
+  const clubLovedCriticsHated = [...withCritics]
+    .filter(m => m.criticDelta >= 0.8)
+    .sort((a, b) => b.criticDelta - a.criticDelta)[0] ?? null;
+  const criticsLovedClubHated = [...withCritics]
+    .filter(m => m.criticDelta <= -0.8)
+    .sort((a, b) => a.criticDelta - b.criticDelta)[0] ?? null;
+
+  const avgMc = scored.filter(m => m.metacritic != null);
+  const avgRt = scored.filter(m => m.rt_critics != null);
+  const avgLb = scored.filter(m => m.letterboxd_rating != null);
+  const criticsSummary = (avgMc.length || avgRt.length) ? {
+    clubMean: scored.length ? avg(scored.map(m => m.fairScore)) : null,
+    mcMean: avgMc.length ? avg(avgMc.map(m => m.metacritic / 10)) : null,
+    mcCount: avgMc.length,
+    rtMean: avgRt.length ? avg(avgRt.map(m => m.rt_critics / 10)) : null,
+    rtCount: avgRt.length,
+    lbMean: avgLb.length ? avg(avgLb.map(m => Number(m.letterboxd_rating) * 2)) : null,
+    lbCount: avgLb.length,
+  } : null;
+
+  const boxOfficeKing = [...scored]
+    .filter(m => m.revenue && Number(m.revenue) > 0)
+    .sort((a, b) => Number(b.revenue) - Number(a.revenue))[0] ?? null;
+  const indieDarling = [...scored]
+    .filter(m => m.budget && Number(m.budget) >= 50000)
+    .sort((a, b) => Number(a.budget) - Number(b.budget))[0] ?? null;
+
   return {
     total: movies.length,
     rated: movies.filter(m => (m.voterCount ?? 0) >= 1).length,
@@ -175,6 +244,14 @@ function computeGlobalStats(movies, voters, totalVoters) {
     mostContro,
     bestDirector,
     bestDecade,
+    topCountriesWatched,
+    topCountriesRated,
+    topStudios,
+    criticsSummary,
+    clubLovedCriticsHated,
+    criticsLovedClubHated,
+    boxOfficeKing,
+    indieDarling,
   };
 }
 
@@ -338,7 +415,17 @@ export default function Stats({ voter }) {
 
   if (loading) return <div className="spinner" style={{ margin: '60px auto' }} />;
 
-  const { total, rated, scored, allCore, allTotal, mn, meanScore, bestFilm, worstFilm, mostContro, bestDirector, bestDecade } = globalStats;
+  const {
+    total, rated, scored, allCore, allTotal, mn, meanScore,
+    bestFilm, worstFilm, mostContro, bestDirector, bestDecade,
+    topCountriesWatched, topCountriesRated, topStudios,
+    criticsSummary, clubLovedCriticsHated, criticsLovedClubHated,
+    boxOfficeKing, indieDarling,
+  } = globalStats;
+
+  const hasCinemaInsights = Boolean(
+    topCountriesWatched?.length || topStudios?.length || criticsSummary || boxOfficeKing || indieDarling
+  );
 
   return (
     <div className="stats-page">
@@ -448,6 +535,158 @@ export default function Stats({ voter }) {
           )}
         </div>
       </section>
+
+      {/* ── World Cinema, Club vs. Critics, Studios & Box Office (MDBList) ── */}
+      {hasCinemaInsights && (
+        <section className="stats-section">
+          <h2 className="stats-heading">World Cinema, Critics & Box Office</h2>
+
+          {/* Critics & Box Office Highlights */}
+          {(clubLovedCriticsHated || criticsLovedClubHated || boxOfficeKing || indieDarling) && (
+            <div className="global-highlights" style={{ marginBottom: 18 }}>
+              {clubLovedCriticsHated && (
+                <div className="global-highlight" onClick={() => setModalId(clubLovedCriticsHated.id)}>
+                  <div className="global-hl-label">🔥 Club Loved, Critics Hated</div>
+                  <div className="global-hl-title">{clubLovedCriticsHated.title}</div>
+                  <div className="global-hl-meta">
+                    Club {fmt(clubLovedCriticsHated.fairScore)} vs {clubLovedCriticsHated.criticSource} {clubLovedCriticsHated.criticRaw}
+                  </div>
+                  <div className="global-hl-score score-high">+{clubLovedCriticsHated.criticDelta.toFixed(1)}</div>
+                </div>
+              )}
+              {criticsLovedClubHated && (
+                <div className="global-highlight" onClick={() => setModalId(criticsLovedClubHated.id)}>
+                  <div className="global-hl-label">🧐 Critics Loved, Club Hated</div>
+                  <div className="global-hl-title">{criticsLovedClubHated.title}</div>
+                  <div className="global-hl-meta">
+                    Club {fmt(criticsLovedClubHated.fairScore)} vs {criticsLovedClubHated.criticSource} {criticsLovedClubHated.criticRaw}
+                  </div>
+                  <div className="global-hl-score score-low">{criticsLovedClubHated.criticDelta.toFixed(1)}</div>
+                </div>
+              )}
+              {boxOfficeKing && (
+                <div className="global-highlight" onClick={() => setModalId(boxOfficeKing.id)}>
+                  <div className="global-hl-label">💰 Box Office King</div>
+                  <div className="global-hl-title">{boxOfficeKing.title}</div>
+                  <div className="global-hl-meta">{boxOfficeKing.director} · {boxOfficeKing.year}</div>
+                  <div className="global-hl-score score-mid">{formatMoney(boxOfficeKing.revenue)}</div>
+                </div>
+              )}
+              {indieDarling && (
+                <div className="global-highlight" onClick={() => setModalId(indieDarling.id)}>
+                  <div className="global-hl-label">🎞️ Indie Darling (Lowest Budget)</div>
+                  <div className="global-hl-title">{indieDarling.title}</div>
+                  <div className="global-hl-meta">{indieDarling.director} · {indieDarling.year} · Fair {fmt(indieDarling.fairBoosted)}</div>
+                  <div className="global-hl-score score-high">{formatMoney(indieDarling.budget)}</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Club vs. Critics Comparison Bar */}
+          {criticsSummary && (
+            <div className="critics-compare-bar">
+              <div className="critics-compare-cell">
+                <span className="critics-compare-lbl">Club Raw Avg</span>
+                <strong className={scoreClass(criticsSummary.clubMean)}>{fmt(criticsSummary.clubMean)}</strong>
+              </div>
+              {criticsSummary.lbMean != null && (
+                <div className="critics-compare-cell">
+                  <span className="critics-compare-lbl">Letterboxd (×2)</span>
+                  <strong>{fmt(criticsSummary.lbMean)}</strong>
+                  <span className="critics-compare-sub">{criticsSummary.lbCount} films</span>
+                </div>
+              )}
+              {criticsSummary.rtMean != null && (
+                <div className="critics-compare-cell">
+                  <span className="critics-compare-lbl">🍅 RT Critics (/10)</span>
+                  <strong>{fmt(criticsSummary.rtMean)}</strong>
+                  <span className="critics-compare-sub">{criticsSummary.rtCount} films</span>
+                </div>
+              )}
+              {criticsSummary.mcMean != null && (
+                <div className="critics-compare-cell">
+                  <span className="critics-compare-lbl">Ⓜ️ Metacritic (/10)</span>
+                  <strong>{fmt(criticsSummary.mcMean)}</strong>
+                  <span className="critics-compare-sub">{criticsSummary.mcCount} films</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* World Cinema Countries + Top Studios Grids */}
+          <div className="insights-two-col">
+            {topCountriesWatched?.length > 0 && (
+              <div className="insights-card">
+                <div className="insights-card-title">🌍 World Cinema (Most Watched Countries)</div>
+                <div className="insights-list">
+                  {topCountriesWatched.map(c => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      className="insights-row"
+                      onClick={() => setDyTarget({ type: 'country', value: c.code })}
+                      title={`View scored films from ${countryName(c.code)}`}
+                    >
+                      <span className="insights-row-name">{countryFlag(c.code)} {countryName(c.code)}</span>
+                      <span className="insights-row-right">
+                        <span className="insights-row-count">{c.count} films</span>
+                        <strong className={scoreClass(c.mean)}>{fmt(c.mean)}</strong>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {topCountriesRated?.length > 0 && (
+              <div className="insights-card">
+                <div className="insights-card-title">🏆 Highest-Rated Countries (≥2 films)</div>
+                <div className="insights-list">
+                  {topCountriesRated.map(c => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      className="insights-row"
+                      onClick={() => setDyTarget({ type: 'country', value: c.code })}
+                      title={`View scored films from ${countryName(c.code)}`}
+                    >
+                      <span className="insights-row-name">{countryFlag(c.code)} {countryName(c.code)}</span>
+                      <span className="insights-row-right">
+                        <span className="insights-row-count">{c.count} films</span>
+                        <strong className={scoreClass(c.mean)}>{fmt(c.mean)}</strong>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {topStudios?.length > 0 && (
+              <div className="insights-card">
+                <div className="insights-card-title">🏢 Top Studios (≥2 films)</div>
+                <div className="insights-list">
+                  {topStudios.map(s => (
+                    <button
+                      key={s.name}
+                      type="button"
+                      className="insights-row"
+                      onClick={() => setDyTarget({ type: 'studio', value: s.name })}
+                      title={`View scored films from ${s.name}`}
+                    >
+                      <span className="insights-row-name">{s.name}</span>
+                      <span className="insights-row-right">
+                        <span className="insights-row-count">{s.count} films</span>
+                        <strong className={scoreClass(s.mean)}>{fmt(s.mean)}</strong>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* ── Voter Overview ── */}
       <section className="stats-section">

@@ -7,7 +7,7 @@ import AddMovieModal from '../components/AddMovieModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
-import { matchesMovieSearch } from '../utils';
+import { matchesMovieSearch, countryFlag, countryName } from '../utils';
 import './Films.css';
 
 const PAGE_SIZE = 60;
@@ -62,6 +62,9 @@ const DEFAULTS = {
   filterRuntimeMin: '',
   filterRuntimeMax: '',
   filterMinLb: '',
+  filterCountry: '',
+  filterStudio: '',
+  filterAwards: false,
 };
 
 export default function Films() {
@@ -91,7 +94,10 @@ export default function Films() {
       searchParams.get('runtime') ||
       searchParams.get('runtimeMin') ||
       searchParams.get('runtimeMax') ||
-      searchParams.get('minLb')
+      searchParams.get('minLb') ||
+      searchParams.get('country') ||
+      searchParams.get('studio') ||
+      searchParams.get('awards') === '1'
     )
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -116,8 +122,13 @@ export default function Films() {
   const [filterRuntimeMin, setFilterRuntimeMin] = useState(() => searchParams.get('runtimeMin') || DEFAULTS.filterRuntimeMin);
   const [filterRuntimeMax, setFilterRuntimeMax] = useState(() => searchParams.get('runtimeMax') || DEFAULTS.filterRuntimeMax);
   const [filterMinLb, setFilterMinLb]       = useState(() => searchParams.get('minLb') || DEFAULTS.filterMinLb);
+  const [filterCountry, setFilterCountry]   = useState(() => searchParams.get('country') || DEFAULTS.filterCountry);
+  const [filterStudio, setFilterStudio]     = useState(() => searchParams.get('studio') || DEFAULTS.filterStudio);
+  const [filterAwards, setFilterAwards]     = useState(() => searchParams.get('awards') === '1');
   const [directors, setDirectors]           = useState([]);
   const [keywordsList, setKeywordsList]     = useState([]);
+  const [countriesList, setCountriesList]   = useState([]);
+  const [studiosList, setStudiosList]       = useState([]);
 
   const lastSearchStringRef           = useRef(new URLSearchParams(searchParams).toString());
 
@@ -155,6 +166,9 @@ export default function Films() {
     const newRuntimeMin = searchParams.get('runtimeMin') || DEFAULTS.filterRuntimeMin;
     const newRuntimeMax = searchParams.get('runtimeMax') || DEFAULTS.filterRuntimeMax;
     const newMinLb = searchParams.get('minLb') || DEFAULTS.filterMinLb;
+    const newCountry = searchParams.get('country') || DEFAULTS.filterCountry;
+    const newStudio = searchParams.get('studio') || DEFAULTS.filterStudio;
+    const newAwards = searchParams.get('awards') === '1';
 
     setSearch(newQ);
     setSortBy(newSort);
@@ -175,6 +189,9 @@ export default function Films() {
     setFilterRuntimeMin(newRuntimeMin);
     setFilterRuntimeMax(newRuntimeMax);
     setFilterMinLb(newMinLb);
+    setFilterCountry(newCountry);
+    setFilterStudio(newStudio);
+    setFilterAwards(newAwards);
     setPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams]);
@@ -215,7 +232,7 @@ export default function Films() {
     !!filterDirector, !!filterKeyword, !!filterYearMin, !!filterYearMax,
     !!filterMinVoters, !!filterMaxVoters, !!filterProvider,
     !!filterRuntime || !!filterRuntimeMin || !!filterRuntimeMax,
-    !!filterMinLb,
+    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards,
   ].filter(Boolean).length;
 
   const filtersActive = search || filterMn || filterRated || filterWl || filterStream || !!filterProvider || filterVoters.length || advancedFilterCount > 0;
@@ -251,6 +268,9 @@ export default function Films() {
     filterRuntimeMin: setFilterRuntimeMin,
     filterRuntimeMax: setFilterRuntimeMax,
     filterMinLb: setFilterMinLb,
+    filterCountry: setFilterCountry,
+    filterStudio: setFilterStudio,
+    filterAwards: setFilterAwards,
   };
   const resetFilters = useCallback(() => {
     const defaultSortVoter = voters?.[0] || 'Φώτης';
@@ -332,6 +352,8 @@ export default function Films() {
     refreshAllMovies();
     api.getDirectors().then(setDirectors).catch(() => {});
     api.getKeywords().then(setKeywordsList).catch(() => {});
+    api.getCountries().then(setCountriesList).catch(() => {});
+    api.getStudios().then(setStudiosList).catch(() => {});
   }, [activeGroup?.id, includeGuests]);
 
   useEffect(() => {
@@ -372,9 +394,12 @@ export default function Films() {
         runtimeMin: filterRuntimeMin || undefined,
         runtimeMax: filterRuntimeMax || undefined,
         minLb:      filterMinLb      || undefined,
+        country:    filterCountry    || undefined,
+        studio:     filterStudio     || undefined,
+        awards:     filterAwards     ? '1' : undefined,
       });
     }, 250);
-  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, fetchMovies, activeGroup?.id, includeGuests]);
+  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, fetchMovies, activeGroup?.id, includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 
@@ -737,6 +762,24 @@ export default function Films() {
               <button type="button" onClick={() => setFilterMinLb('')} title="Remove Letterboxd rating filter">✕</button>
             </span>
           )}
+          {filterCountry && (
+            <span className="active-chip">
+              {countryFlag(filterCountry)} {countryName(filterCountry)}
+              <button type="button" onClick={() => setFilterCountry('')} title="Remove country filter">✕</button>
+            </span>
+          )}
+          {filterStudio && (
+            <span className="active-chip">
+              🏢 {filterStudio}
+              <button type="button" onClick={() => setFilterStudio('')} title="Remove studio filter">✕</button>
+            </span>
+          )}
+          {filterAwards && (
+            <span className="active-chip">
+              🏆 Award Winners
+              <button type="button" onClick={() => setFilterAwards(false)} title="Remove awards filter">✕</button>
+            </span>
+          )}
           <button type="button" className="active-chip-clear" onClick={resetFilters}>
             Clear all
           </button>
@@ -1053,6 +1096,56 @@ export default function Films() {
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
+          </div>
+
+          {countriesList.length > 0 && (
+            <div className="advanced-filter-item">
+              <label className="advanced-label" htmlFor="filter-country">Country</label>
+              <select
+                id="filter-country"
+                className="select select-sm advanced-select"
+                value={filterCountry}
+                onChange={e => setFilterCountry(e.target.value)}
+              >
+                <option value="">All Countries</option>
+                {countriesList.map(({ country, count }) => (
+                  <option key={country} value={country}>
+                    {countryFlag(country)} {countryName(country)} ({count})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {studiosList.length > 0 && (
+            <div className="advanced-filter-item">
+              <label className="advanced-label" htmlFor="filter-studio">Studio</label>
+              <select
+                id="filter-studio"
+                className="select select-sm advanced-select"
+                value={filterStudio}
+                onChange={e => setFilterStudio(e.target.value)}
+              >
+                <option value="">All Studios</option>
+                {studiosList.map(({ studio, count }) => (
+                  <option key={studio} value={studio}>
+                    {studio} ({count})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="advanced-filter-item">
+            <span className="advanced-label">Awards</span>
+            <button
+              type="button"
+              className={`filter-chip${filterAwards ? ' active' : ''}`}
+              style={{ height: 30, fontSize: 12 }}
+              onClick={() => setFilterAwards(a => !a)}
+            >
+              🏆 Award-Recognized
+            </button>
           </div>
 
           {advancedFilterCount > 0 && (

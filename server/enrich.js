@@ -178,6 +178,7 @@ async function enrichMovie(movie, options = {}) {
   return {
     ...movie,
     keywords: parseKeywords(movie.keywords),
+    studios: parseKeywords(movie.studios),
     mn: isMn,
     watchlist: isWatchlist,
     ratings: ratingsMap,
@@ -378,6 +379,7 @@ async function enrichMoviesBatch(movies, options = {}) {
     return {
       ...movie,
       keywords: parseKeywords(movie.keywords),
+      studios: parseKeywords(movie.studios),
       mn,
       watchlist,
       ratings,
