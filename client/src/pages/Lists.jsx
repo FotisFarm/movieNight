@@ -148,7 +148,7 @@ function MdbListImportModal({ onClose, onImported, toast }) {
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
-  const [importing, setImporting] = useState(false);
+  const [importingMode, setImportingMode] = useState(null); // null | 'matched' | 'all'
 
   async function runBrowse(q) {
     setLoading(true);
@@ -193,18 +193,19 @@ function MdbListImportModal({ onClose, onImported, toast }) {
     }
   }
 
-  async function confirmImport() {
-    if (!selected || importing) return;
-    setImporting(true);
+  async function confirmImport(importAllMissing = false) {
+    if (!selected || importingMode) return;
+    setImportingMode(importAllMissing ? 'all' : 'matched');
     try {
       const created = await api.importMdbList({
         mdblist_id: selected.id,
         title: customTitle.trim() || selected.name,
+        importAllMissing,
       });
       onImported(created);
     } catch (e) {
       toast(e.message || 'Import failed');
-      setImporting(false);
+      setImportingMode(null);
     }
   }
 
@@ -320,7 +321,10 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                   </div>
 
                   <div className="mdblist-preview-note">
-                    Importing adds all <strong>{preview.matchedCount} matched catalog films</strong> immediately and links this list so you can browse &amp; 1-click Quick Add the remaining <strong>{preview.totalInSource - preview.matchedCount} missing films</strong> to your catalog anytime.
+                    Choose <strong>Import Matched</strong> to only link your {preview.matchedCount} existing films, or <strong>Import &amp; Add All Missing</strong> to batch-add all {preview.totalInSource - preview.matchedCount} missing films into your catalog with posters &amp; ratings.
+                    {preview.ignoredSeriesCount > 0 && (
+                      <span> ({preview.ignoredSeriesCount} TV series entr{preview.ignoredSeriesCount === 1 ? 'y' : 'ies'} automatically ignored.)</span>
+                    )}
                   </div>
 
                   <div className="mdblist-preview-sample">
@@ -338,15 +342,27 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                   </div>
 
                   <div className="mdblist-preview-actions">
-                    <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(importingMode)} onClick={onClose}>Cancel</button>
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      disabled={importing}
-                      onClick={confirmImport}
+                      className={`btn btn-sm ${(preview.totalInSource - preview.matchedCount) > 0 ? 'btn-ghost' : 'btn-primary'}`}
+                      disabled={Boolean(importingMode)}
+                      onClick={() => confirmImport(false)}
                     >
-                      {importing ? 'Importing…' : `Import List (${preview.matchedCount} matched)`}
+                      {importingMode === 'matched' ? 'Importing…' : `Import Matched (${preview.matchedCount})`}
                     </button>
+                    {(preview.totalInSource - preview.matchedCount) > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={Boolean(importingMode)}
+                        onClick={() => confirmImport(true)}
+                      >
+                        {importingMode === 'all'
+                          ? 'Adding all missing…'
+                          : `⚡ Import & Add All Missing (+${preview.totalInSource - preview.matchedCount})`}
+                      </button>
+                    )}
                   </div>
                 </>
               ) : null}
@@ -377,6 +393,7 @@ function ListDetail({ listKey, voter }) {
   const [showMissing, setShowMissing] = useState(false);
   const [missingFilter, setMissingFilter] = useState('');
   const [addingExtKey, setAddingExtKey] = useState(null);
+  const [addingAllMissing, setAddingAllMissing] = useState(false);
   const { sandboxMode, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const { toast, Toast } = useToast();
 
@@ -425,6 +442,28 @@ function ListDetail({ listKey, voter }) {
       toast(e.message || 'Could not add film');
     } finally {
       setAddingExtKey(null);
+    }
+  }
+
+  async function addAllMissingFilms() {
+    if (addingAllMissing || addingExtKey || !mdbProgress?.missing?.length) return;
+    setAddingAllMissing(true);
+    try {
+      const res = await api.addAllMissingToList(list.id);
+      const [fresh, prog] = await Promise.all([
+        api.getList(list.id),
+        api.getListMdbProgress(list.id).catch(() => null),
+      ]);
+      setList(fresh);
+      if (prog?.linked) setMdbProgress(prog);
+      setShowMissing(false);
+      const parts = [`Added ${res.addedCount || 0} film${res.addedCount === 1 ? '' : 's'} to catalog & list`];
+      if (res.ignoredSeriesCount > 0) parts.push(`ignored ${res.ignoredSeriesCount} series`);
+      toast(parts.join(' · '));
+    } catch (e) {
+      toast(e.message || 'Could not mass-add missing films');
+    } finally {
+      setAddingAllMissing(false);
     }
   }
 
@@ -598,13 +637,29 @@ function ListDetail({ listKey, voter }) {
             </div>
             {isLinked && mdbProgress.missing?.length > 0 && (
               <div className="mdblist-missing-wrap">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => setShowMissing(s => !s)}
-                >
-                  {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films ▾`}
-                </button>
+                <div className="mdblist-missing-toolbar">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    disabled={addingAllMissing}
+                    onClick={() => setShowMissing(s => !s)}
+                  >
+                    {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films ▾`}
+                  </button>
+                  {canModifyItems && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-xs"
+                      disabled={addingAllMissing || Boolean(addingExtKey)}
+                      onClick={addAllMissingFilms}
+                      title="Batch-add all missing non-series films to your DB & this list"
+                    >
+                      {addingAllMissing
+                        ? 'Adding all missing…'
+                        : `⚡ Add All Missing (${mdbProgress.missing.length})`}
+                    </button>
+                  )}
+                </div>
                 {showMissing && (
                   <div className="mdblist-missing-drawer">
                     <input

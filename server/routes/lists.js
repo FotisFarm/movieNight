@@ -11,8 +11,10 @@ const {
   fetchMdbListListInfo,
   fetchMdbListListItems,
   fetchLetterboxdRatingDetailed,
+  fetchLetterboxdBatchFromMdbList,
   persistMdbListMetadata,
 } = require('../letterboxd');
+const { fetchWikidataBatchFilmInfo } = require('../wikidata');
 const { getImdbById, lookupImdb } = require('../omdb');
 const { findByImdbId, lookupMediaPaths, getMovieDetails, lookupMovieRuntime, getMovieWatchProviders, getMovieKeywords } = require('../tmdb');
 
@@ -315,6 +317,106 @@ async function ensureMovieInCatalog({ imdb_id, title, year, director = '', watch
   return movieId;
 }
 
+// Batch-insert missing non-series films into the catalog and link them to a list in ~3-5s
+async function bulkAddMissingMoviesToCatalogAndList(missingItems, listId, itemsTable) {
+  if (!Array.isArray(missingItems) || missingItems.length === 0) {
+    return { addedCount: 0, linkedExistingCount: 0, skippedSeriesCount: 0 };
+  }
+
+  const imdbIds = missingItems.map(i => i.imdb_id).filter(Boolean);
+
+  // 1. Batch-fetch full MDBList metadata (posters, backdrops, runtime, ratings, awards, box office) in chunks of 100
+  const mdbMap = new Map();
+  for (let i = 0; i < imdbIds.length; i += 100) {
+    const res = await fetchLetterboxdBatchFromMdbList(imdbIds.slice(i, i + 100)).catch(() => null);
+    if (res?.ok && res.map) {
+      for (const [k, v] of res.map.entries()) mdbMap.set(k, v);
+    }
+  }
+
+  // 2. Batch-fetch directors + TV-series detection from Wikidata in chunks of 150
+  const wdMap = await fetchWikidataBatchFilmInfo(imdbIds).catch(() => new Map());
+
+  // 3. Reload current catalog lookup maps to guarantee no duplicates
+  const existingRows = await db.all('SELECT id, title, year, imdb_id FROM movies');
+  const byImdb = new Map();
+  const byTitleYear = new Map();
+  for (const r of existingRows) {
+    if (r.imdb_id) byImdb.set(String(r.imdb_id).trim(), r.id);
+    const tk = `${String(r.title || '').trim().toLowerCase()}:${String(r.year || '').trim()}`;
+    if (!byTitleYear.has(tk)) byTitleYear.set(tk, r.id);
+  }
+
+  const lastPosRow = await db.get(`SELECT MAX(position) AS pos FROM ${itemsTable} WHERE list_id = ?`, listId);
+  let nextPos = (lastPosRow?.pos ?? -1) + 1;
+
+  const targetMovieTable = SANDBOX_MODE ? 'sandbox_movies' : 'movies';
+  let addedCount = 0;
+  let linkedExistingCount = 0;
+  let skippedSeriesCount = 0;
+
+  // Prepare clean candidate rows
+  const toProcess = [];
+  for (const it of missingItems) {
+    const cleanImdb = it.imdb_id ? String(it.imdb_id).trim() : null;
+    const mdb = cleanImdb ? mdbMap.get(cleanImdb) : null;
+    const wd = cleanImdb ? wdMap.get(cleanImdb) : null;
+
+    if ((mdb?.type && mdb.type !== 'movie') || wd?.isSeriesOnly) {
+      skippedSeriesCount++;
+      continue;
+    }
+
+    const title = String(it.title || mdb?.title || '').trim();
+    if (!title) continue;
+    const year = String(it.year || mdb?.year || '').trim().slice(0, 4);
+    const director = (wd?.directors?.length ? wd.directors.join(', ') : (it.director || '')).trim();
+    const runtime = mdb?.runtime || it.runtime || null;
+    const posterPath = mdb?.poster_path || null;
+    const backdropPath = mdb?.backdrop_path || null;
+
+    toProcess.push({ cleanImdb, title, year, director, runtime, posterPath, backdropPath, meta: mdb?.metadata || null });
+  }
+
+  // Insert & link in transaction chunks of 50 (fast over Turso HTTP)
+  const TX_CHUNK = 50;
+  for (let i = 0; i < toProcess.length; i += TX_CHUNK) {
+    const slice = toProcess.slice(i, i + TX_CHUNK);
+    await db.transaction(async (tx) => {
+      for (const row of slice) {
+        const tk = `${row.title.toLowerCase()}:${row.year}`;
+        const existingId = (row.cleanImdb && byImdb.get(row.cleanImdb)) || byTitleYear.get(tk) || null;
+        let movieId = existingId;
+
+        if (!movieId) {
+          const ins = await tx.run(
+            `INSERT INTO ${targetMovieTable} (director, title, year, mn, watchlist, imdb_id, poster_path, backdrop_path, runtime)
+             VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?)`,
+            row.director, row.title, row.year, row.cleanImdb, row.posterPath, row.backdropPath, row.runtime
+          );
+          movieId = ins.lastInsertRowid;
+          if (row.cleanImdb) byImdb.set(row.cleanImdb, movieId);
+          byTitleYear.set(tk, movieId);
+          addedCount++;
+
+          if (row.meta && !SANDBOX_MODE) {
+            await persistMdbListMetadata(tx, movieId, row.meta, { stampTimestamp: true });
+          }
+        } else {
+          linkedExistingCount++;
+        }
+
+        await tx.run(
+          `INSERT OR IGNORE INTO ${itemsTable} (list_id, movie_id, position) VALUES (?, ?, ?)`,
+          listId, movieId, nextPos++
+        );
+      }
+    });
+  }
+
+  return { addedCount, linkedExistingCount, skippedSeriesCount };
+}
+
 // GET /api/lists/mdblist/browse?q=... — browse top or search curated movie lists on MDBList
 router.get('/mdblist/browse', ah(async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -343,14 +445,16 @@ router.get('/mdblist/:listId/preview', ah(async (req, res) => {
   const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
   res.json({
     list: info || { id: listId, name: `MDBList #${listId}`, description: '', movies: cross.totalInSource, likes: 0 },
+    ignoredSeriesCount: itemsRes.ignoredSeriesCount || 0,
     ...cross,
   });
 }));
 
-// POST /api/lists/mdblist/import — 1-click import an MDBList into MovieNights Lists
+// POST /api/lists/mdblist/import — 1-click import an MDBList into MovieNights Lists (optionally adding all missing films)
 router.post('/mdblist/import', ah(async (req, res) => {
   const listId = parseMdbListId(req.body.mdblist_id);
   if (!listId) return res.status(400).json({ error: 'mdblist_id is required' });
+  const importAllMissing = Boolean(req.body.importAllMissing);
 
   const [info, itemsRes] = await Promise.all([
     fetchMdbListListInfo(listId),
@@ -362,7 +466,7 @@ router.post('/mdblist/import', ah(async (req, res) => {
   const description = cleanDescription(
     req.body.description !== undefined
       ? req.body.description
-      : (info?.description || `Imported from MDBList (${info?.movies || itemsRes.items.length} films)`)
+      : (info?.description || `Imported from MDBList (${itemsRes.items.length} films)`)
   );
 
   const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
@@ -390,14 +494,23 @@ router.post('/mdblist/import', ah(async (req, res) => {
     });
   }
 
+  let bulkStats = { addedCount: 0, linkedExistingCount: 0, skippedSeriesCount: 0 };
+  if (importAllMissing) {
+    const missingItems = cross.items.filter(i => !i.inCatalog);
+    bulkStats = await bulkAddMissingMoviesToCatalogAndList(missingItems, newListId, itemsTable);
+  }
+
+  const countRow = await db.get(`SELECT COUNT(*) AS n FROM ${itemsTable} WHERE list_id = ?`, newListId);
   const created = await db.get(`SELECT * FROM ${targetTable} WHERE id = ?`, newListId);
   res.status(201).json({
     ...created,
     group_id: groupId,
     group_name: req.group?.name || 'The Originals',
-    film_count: matchedMovieIds.length,
+    film_count: Number(countRow?.n ?? matchedMovieIds.length),
     totalInSource: cross.totalInSource,
     watchedCount: cross.watchedCount,
+    addedMissingCount: bulkStats.addedCount,
+    ignoredSeriesCount: (itemsRes.ignoredSeriesCount || 0) + (bulkStats.skippedSeriesCount || 0),
   });
 }));
 
@@ -421,7 +534,37 @@ router.get('/:key/mdblist-progress', ah(async (req, res) => {
     totalInSource: cross.totalInSource,
     matchedCount: cross.matchedCount,
     watchedCount: cross.watchedCount,
+    ignoredSeriesCount: itemsRes.ignoredSeriesCount || 0,
     missing: cross.items.filter(i => !i.inCatalog),
+  });
+}));
+
+// POST /api/lists/:key/add-all-missing — mass-add all missing non-series films from linked MDBList to catalog & list
+router.post('/:key/add-all-missing', ah(async (req, res) => {
+  const list = await findList(req.params.key);
+  if (!list) return res.status(404).json({ error: 'Not found' });
+  if (!await userCanAccessList(req, list)) return res.status(404).json({ error: 'Not found' });
+  if (SANDBOX_MODE && list.id < 1000000) {
+    return res.status(403).json({ error: 'Modifying production lists is disabled in sandbox mode.' });
+  }
+  if (!list.mdblist_id) return res.status(400).json({ error: 'This list is not linked to an MDBList source' });
+
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250 });
+  if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
+
+  const listGroupId = getListGroupId(list);
+  const listGroup = (req.group?.id === listGroupId) ? req.group : await getGroupWithMembers(listGroupId);
+  const cross = await crossReferenceMdbListItems(itemsRes.items, listGroup);
+  const missingItems = cross.items.filter(i => !i.inCatalog);
+
+  const itemsTable = (SANDBOX_MODE && list.id >= 1000000) ? 'sandbox_list_items' : 'list_items';
+  const stats = await bulkAddMissingMoviesToCatalogAndList(missingItems, list.id, itemsTable);
+
+  res.status(201).json({
+    ok: true,
+    addedCount: stats.addedCount,
+    linkedExistingCount: stats.linkedExistingCount,
+    ignoredSeriesCount: (itemsRes.ignoredSeriesCount || 0) + (stats.skippedSeriesCount || 0),
   });
 }));
 

@@ -7,6 +7,24 @@ const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
 const dossierCache = new Map();
 const directorCache = new Map();
+const batchInfoCache = new Map();
+
+const WD_SERIES_QIDS = new Set([
+  'Q5398426',  // television series
+  'Q1259759',  // miniseries
+  'Q581714',   // animated series
+  'Q63952888', // anime television series
+  'Q21191270', // television series episode
+  'Q3464665',  // television season
+  'Q526877',   // web series
+]);
+const WD_FILM_QIDS = new Set([
+  'Q11424',    // film
+  'Q24869',    // feature film
+  'Q506240',   // television film
+  'Q202866',   // animated film
+  'Q24862',    // short film
+]);
 
 function awardPriority(label) {
   const s = String(label || '').toLowerCase();
@@ -385,7 +403,121 @@ async function fetchWikidataDirectorProfile(sampleImdbId, directorName = '') {
   return data;
 }
 
+function querySparqlPost(sparql, timeoutMs = 15000, attempt = 0) {
+  const body = 'query=' + encodeURIComponent(sparql);
+  return new Promise((resolve) => {
+    const req = https.request({
+      hostname: 'query.wikidata.org',
+      path: '/sparql?format=json',
+      method: 'POST',
+      headers: {
+        'Accept': 'application/sparql-results+json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(body),
+        'User-Agent': USER_AGENT,
+      },
+    }, (res) => {
+      if ((res.statusCode === 429 || res.statusCode === 503) && attempt < 1) {
+        res.resume();
+        return setTimeout(() => resolve(querySparqlPost(sparql, timeoutMs, attempt + 1)), 1200);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return resolve(null);
+      }
+      let data = '';
+      res.on('data', c => { data += c; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          resolve(Array.isArray(json?.results?.bindings) ? json.results.bindings : []);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.write(body);
+    req.end();
+  });
+}
+
+// Batch lookup by IMDb IDs: returns Map<imdbId, { directors: string[], isSeriesOnly: boolean }>
+async function fetchWikidataBatchFilmInfo(imdbIds) {
+  const cleanIds = [...new Set(
+    (imdbIds || []).map(id => String(id || '').trim()).filter(id => /^tt\d{5,}$/i.test(id))
+  )];
+  const result = new Map();
+  const missing = [];
+  const now = Date.now();
+
+  for (const id of cleanIds) {
+    const cached = batchInfoCache.get(id);
+    if (cached && (now - cached.cachedAt < CACHE_TTL)) {
+      result.set(id, cached.data);
+    } else {
+      missing.push(id);
+    }
+  }
+
+  const CHUNK = 150;
+  for (let i = 0; i < missing.length; i += CHUNK) {
+    const slice = missing.slice(i, i + CHUNK);
+    const values = slice.map(id => `"${id}"`).join(' ');
+    const sparql = `
+      SELECT DISTINCT ?imdb ?prop ?val ?valLabel WHERE {
+        VALUES ?imdb { ${values} }
+        ?item wdt:P345 ?imdb .
+        {
+          ?item wdt:P57 ?val . BIND("dir" AS ?prop)
+        } UNION {
+          ?item wdt:P31 ?val . BIND("inst" AS ?prop)
+        }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,el,fr,it,es,de,ja". }
+      }
+    `;
+    const rows = await querySparqlPost(sparql, 15000);
+    if (!rows) continue;
+
+    const acc = new Map();
+    for (const id of slice) {
+      acc.set(id, { directors: new Set(), hasSeries: false, hasFilm: false });
+    }
+    for (const r of rows) {
+      const imdb = r.imdb?.value?.trim();
+      if (!imdb || !acc.has(imdb)) continue;
+      const entry = acc.get(imdb);
+      const prop = r.prop?.value;
+      if (prop === 'dir') {
+        const lbl = r.valLabel?.value?.trim();
+        if (isValidLabel(lbl)) entry.directors.add(lbl);
+      } else if (prop === 'inst') {
+        const uri = r.val?.value || '';
+        const qid = uri.split('/').pop();
+        if (WD_SERIES_QIDS.has(qid)) entry.hasSeries = true;
+        if (WD_FILM_QIDS.has(qid)) entry.hasFilm = true;
+      }
+    }
+
+    for (const [id, entry] of acc.entries()) {
+      const data = {
+        directors: [...entry.directors].slice(0, 3),
+        isSeriesOnly: entry.hasSeries && !entry.hasFilm,
+      };
+      batchInfoCache.set(id, { data, cachedAt: Date.now() });
+      result.set(id, data);
+    }
+  }
+
+  return result;
+}
+
 module.exports = {
   fetchWikidataFilmDossier,
   fetchWikidataDirectorProfile,
+  fetchWikidataBatchFilmInfo,
 };

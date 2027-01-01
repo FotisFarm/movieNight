@@ -72,6 +72,7 @@ export const api = {
   importMdbList: (data) => request('/lists/mdblist/import', { method: 'POST', body: data }),
   getListMdbProgress: (key) => request(`/lists/${encodeURIComponent(key)}/mdblist-progress`),
   addExternalToList: (key, data) => request(`/lists/${encodeURIComponent(key)}/add-external`, { method: 'POST', body: data }),
+  addAllMissingToList: (key) => request(`/lists/${encodeURIComponent(key)}/add-all-missing`, { method: 'POST' }),
   askChat: (messages) => request('/chat', { method: 'POST', body: { messages } }),
   login: (identifier, password) => request('/auth/login', { method: 'POST', body: { identifier, password } }),
   logout: () => request('/auth/logout', { method: 'POST' }),

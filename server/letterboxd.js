@@ -11,8 +11,17 @@
 // Fallback (when MDBLIST_API_KEY is unset):
 //   Direct Letterboxd HTML lookup via /imdb/{imdb_id}/ with strict 3.43 decoy guard.
 const https = require('https');
+const { fetchWikidataBatchFilmInfo } = require('./wikidata');
 
 const DECOY_RATING = 3.43;
+
+function extractTmdbRelativePath(urlStr) {
+  if (!urlStr || typeof urlStr !== 'string') return null;
+  const s = urlStr.trim();
+  if (/^\/[^/]+\.(jpg|jpeg|png|webp)$/i.test(s)) return s;
+  const m = s.match(/image\.tmdb\.org\/t\/p\/[^/]+(\/[^/?#]+)/i);
+  return m ? m[1] : null;
+}
 
 function getMdbListApiKey() {
   return (process.env.MDBLIST_API_KEY || '').trim();
@@ -308,6 +317,13 @@ async function fetchLetterboxdBatchFromMdbList(imdbIds) {
       map.set(String(imdb).trim(), {
         rating: meta.letterboxd_rating,
         votes: meta.letterboxd_votes,
+        title: typeof item.title === 'string' ? item.title.trim() : null,
+        year: item.year != null ? String(item.year).slice(0, 4) : null,
+        runtime: typeof item.runtime === 'number' && item.runtime > 0 ? Math.round(item.runtime) : null,
+        type: typeof item.type === 'string' ? item.type.toLowerCase().trim() : null,
+        poster_path: extractTmdbRelativePath(item.poster),
+        backdrop_path: extractTmdbRelativePath(item.backdrop),
+        tmdb_id: item.ids?.tmdb || null,
         metadata: meta,
       });
     }
@@ -425,7 +441,9 @@ const LIST_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
 function normalizeMdbListSummary(l) {
   if (!l || !l.id) return null;
-  const movieCount = Number(l.movies ?? l.items ?? 0);
+  const mt = String(l.mediatype || '').toLowerCase().trim();
+  if (mt === 'show' || mt === 'series' || mt === 'tv') return null;
+  const movieCount = l.movies != null ? Number(l.movies) : Number(l.items ?? 0);
   if (movieCount <= 0) return null;
   return {
     id: Number(l.id),
@@ -434,6 +452,7 @@ function normalizeMdbListSummary(l) {
     description: String(l.description || '').trim(),
     user_name: l.user_name || '',
     movies: movieCount,
+    shows: Number(l.shows ?? 0),
     likes: Number(l.likes ?? 0),
     dynamic: Boolean(l.dynamic),
   };
@@ -496,14 +515,14 @@ async function fetchMdbListListInfo(listId) {
 
 async function fetchMdbListListItems(listId, { limit = 250, offset = 0 } = {}) {
   const apiKey = getMdbListApiKey();
-  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', items: [] };
+  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', items: [], ignoredSeriesCount: 0 };
   const id = parseInt(listId, 10);
-  if (!id) return { ok: false, error: 'Invalid list ID', items: [] };
+  if (!id) return { ok: false, error: 'Invalid list ID', items: [], ignoredSeriesCount: 0 };
 
   const cacheKey = `${id}:${limit}:${offset}`;
   const cached = listItemsCache.get(cacheKey);
   if (cached && (Date.now() - cached.cachedAt < LIST_CACHE_TTL)) {
-    return { ok: true, items: cached.items };
+    return { ok: true, items: cached.items, ignoredSeriesCount: cached.ignoredSeriesCount || 0 };
   }
 
   const res = await mdblistRequest(
@@ -511,36 +530,62 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0 } = {}) {
     `/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
   );
   if (res.statusCode !== 200 || !res.json) {
-    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [] };
+    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
   }
 
+  const showsSkippedFromBucket = Array.isArray(res.json.shows) ? res.json.shows.length : 0;
   const rawMovies = Array.isArray(res.json.movies)
     ? res.json.movies
-    : (Array.isArray(res.json) ? res.json.filter(x => x.mediatype === 'movie' || !x.mediatype) : []);
+    : (Array.isArray(res.json) ? res.json : []);
 
   const seen = new Set();
-  const items = [];
+  const prelim = [];
+  let ignoredSeriesCount = showsSkippedFromBucket;
+
   for (const m of rawMovies) {
+    const mt = String(m.mediatype || m.type || 'movie').toLowerCase().trim();
+    if (mt !== 'movie' || Number(m.seasons || 0) > 0 || Number(m.episodes || 0) > 0) {
+      ignoredSeriesCount++;
+      continue;
+    }
     const imdb_id = String(m.imdb_id || m.ids?.imdb || '').trim() || null;
     const tmdb_id = m.ids?.tmdb || m.id || null;
     const title = String(m.title || '').trim();
     if (!title) continue;
+    if (/\b(season\s+\d+|miniseries|limited\s+series|tv\s+series)\b/i.test(title)) {
+      ignoredSeriesCount++;
+      continue;
+    }
     const dedupKey = imdb_id || `${title.toLowerCase()}:${m.release_year || ''}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    items.push({
+    prelim.push({
       imdb_id,
       tmdb_id,
       title,
       year: m.release_year ? String(m.release_year) : '',
       runtime: m.runtime || null,
       country: m.country ? String(m.country).toUpperCase() : null,
-      rank: m.rank != null ? Number(m.rank) : (items.length + 1),
+      rank: m.rank != null ? Number(m.rank) : (prelim.length + 1),
     });
   }
 
-  listItemsCache.set(cacheKey, { items, cachedAt: Date.now() });
-  return { ok: true, items };
+  // Filter out TV series/miniseries that TMDb/Letterboxd sometimes list under movies
+  let items = prelim;
+  try {
+    const wdMap = await fetchWikidataBatchFilmInfo(prelim.map(x => x.imdb_id).filter(Boolean));
+    items = prelim.filter(it => {
+      const info = it.imdb_id ? wdMap.get(it.imdb_id) : null;
+      if (info?.isSeriesOnly) {
+        ignoredSeriesCount++;
+        return false;
+      }
+      return true;
+    });
+  } catch (_) {}
+
+  listItemsCache.set(cacheKey, { items, ignoredSeriesCount, cachedAt: Date.now() });
+  return { ok: true, items, ignoredSeriesCount };
 }
 
 module.exports = {
