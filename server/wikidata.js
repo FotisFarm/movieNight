@@ -59,6 +59,27 @@ function isValidLabel(val) {
   return Boolean(s && !/^Q\d+$/.test(s) && !/^https?:\/\//i.test(s));
 }
 
+// Reject Wikidata P179 entries that are ranked lists, studio filmographies, or awards lists
+// rather than actual narrative/franchise film series.
+function isNoisySeriesName(name) {
+  const s = String(name || '').trim().toLowerCase();
+  if (!s) return true;
+  if (/^list of\b/.test(s)) return true;
+  if (/\b(greatest films|best films|top \d+|100 greatest|filmography|national film registry|criterion collection|sight & sound|sight and sound)\b/.test(s)) return true;
+  if (/\bfeature films?\b/.test(s)) return true;
+  if (/\b(studio ghibli|pixar|dreamworks animation|walt disney animation)\b/.test(s)) return true;
+  return false;
+}
+
+// Prefer specific sub-series / trilogies (e.g. "The Dark Knight trilogy", "Love trilogy")
+// over broad umbrella series (e.g. "Batman in film", "Eon James Bond series") when a film has multiple.
+function seriesPriority(name) {
+  const s = String(name || '').toLowerCase();
+  if (/\b(trilogy|tetralogy|pentalogy|hexalogy|duology)\b/.test(s)) return 0;
+  if (/\bin film\b|\beon\b|\banthology\b|\buniverse\b/.test(s)) return 2;
+  return 1;
+}
+
 function emptyDossier() {
   return {
     wins: [],
@@ -104,26 +125,34 @@ async function fetchWikidataFilmDossier(imdbId) {
       } UNION {
         ?film wdt:P144 ?val . OPTIONAL { ?val wdt:P50 ?extra } BIND("basedOn" AS ?prop)
       } UNION {
-        ?film wdt:P179 ?val . BIND("series" AS ?prop)
+        ?film wdt:P179 ?val .
+        BIND("series" AS ?prop)
       } UNION {
-        { ?film wdt:P155 ?val } UNION { ?film p:P179 ?st . ?st pq:P155 ?val }
-        OPTIONAL { ?val wdt:P345 ?imdb }
+        { ?film wdt:P155 ?val }
+        UNION
+        { ?film p:P179 ?st . ?st ps:P179 ?extra ; pq:P155 ?val }
+        ?val wdt:P31 ?inst ; wdt:P345 ?imdb .
+        VALUES ?inst { wd:Q11424 wd:Q24869 wd:Q506240 wd:Q202866 }
         BIND("follows" AS ?prop)
       } UNION {
-        { ?film wdt:P156 ?val } UNION { ?film p:P179 ?st . ?st pq:P156 ?val }
-        OPTIONAL { ?val wdt:P345 ?imdb }
+        { ?film wdt:P156 ?val }
+        UNION
+        { ?film p:P179 ?st . ?st ps:P179 ?extra ; pq:P156 ?val }
+        ?val wdt:P31 ?inst ; wdt:P345 ?imdb .
+        VALUES ?inst { wd:Q11424 wd:Q24869 wd:Q506240 wd:Q202866 }
         BIND("followedBy" AS ?prop)
       } UNION {
         {
-          SELECT ?val ?imdb (MIN(YEAR(?pub)) AS ?year) WHERE {
+          SELECT ?ser ?val ?imdb (MIN(YEAR(?pub)) AS ?year) WHERE {
             ?film wdt:P345 "${cleanId}" .
             ?film wdt:P179 ?ser .
             { ?val wdt:P179 ?ser . } UNION { ?ser wdt:P527 ?val . }
             ?val wdt:P31 ?inst ; wdt:P345 ?imdb .
             VALUES ?inst { wd:Q11424 wd:Q24869 wd:Q506240 wd:Q202866 }
             OPTIONAL { ?val wdt:P577 ?pub }
-          } GROUP BY ?val ?imdb
+          } GROUP BY ?ser ?val ?imdb
         }
+        BIND(?ser AS ?extra)
         BIND("seriesMember" AS ?prop)
       }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,el,fr,it,es,de,ja". }
@@ -142,7 +171,8 @@ async function fetchWikidataFilmDossier(imdbId) {
   const seriesNames = [];
   let follows = null;
   let followedBy = null;
-  const seriesMembersMap = new Map();
+  // Map of seriesName -> Map(imdb -> { title, imdb_id, year })
+  const seriesMembersBySeries = new Map();
 
   for (const b of bindings) {
     const prop = b.prop?.value;
@@ -178,20 +208,30 @@ async function fetchWikidataFilmDossier(imdbId) {
         prev.authors.push(author);
       }
     } else if (prop === 'series') {
-      if (!seriesNames.includes(safeLabel)) seriesNames.push(safeLabel);
+      if (!isNoisySeriesName(safeLabel) && !seriesNames.includes(safeLabel)) {
+        seriesNames.push(safeLabel);
+      }
     } else if (prop === 'follows') {
+      const qualSer = isValidLabel(extra) ? extra : '';
+      if (qualSer && isNoisySeriesName(qualSer)) continue;
       if (!follows || (itemImdb && !follows.imdb_id) || (safeLabel && !follows.title) || (year && !follows.year)) {
         follows = { title: safeLabel || follows?.title || null, imdb_id: itemImdb || follows?.imdb_id || null, year: year || follows?.year || null };
       }
     } else if (prop === 'followedBy') {
+      const qualSer = isValidLabel(extra) ? extra : '';
+      if (qualSer && isNoisySeriesName(qualSer)) continue;
       if (!followedBy || (itemImdb && !followedBy.imdb_id) || (safeLabel && !followedBy.title) || (year && !followedBy.year)) {
         followedBy = { title: safeLabel || followedBy?.title || null, imdb_id: itemImdb || followedBy?.imdb_id || null, year: year || followedBy?.year || null };
       }
     } else if (prop === 'seriesMember' && itemImdb) {
-      const prev = seriesMembersMap.get(itemImdb);
+      const serName = isValidLabel(extra) ? extra : '';
+      if (serName && isNoisySeriesName(serName)) continue;
+      if (!seriesMembersBySeries.has(serName)) seriesMembersBySeries.set(serName, new Map());
+      const sMap = seriesMembersBySeries.get(serName);
+      const prev = sMap.get(itemImdb);
       const numYear = year ? parseInt(year, 10) : null;
       if (!prev) {
-        seriesMembersMap.set(itemImdb, { title: safeLabel, imdb_id: itemImdb, year: numYear });
+        sMap.set(itemImdb, { title: safeLabel, imdb_id: itemImdb, year: numYear });
       } else {
         if (safeLabel && !prev.title) prev.title = safeLabel;
         if (numYear && (!prev.year || numYear < prev.year)) prev.year = numYear;
@@ -203,7 +243,14 @@ async function fetchWikidataFilmDossier(imdbId) {
   const sortAward = (a, b) => awardPriority(a.label) - awardPriority(b.label) || a.label.localeCompare(b.label);
   const fmtAward = (x) => (x.year ? `${x.label} (${x.year})` : x.label);
 
-  const seriesMembers = [...seriesMembersMap.values()]
+  // Pick the best non-noisy series (prefer specific trilogies/series over broad umbrellas)
+  seriesNames.sort((a, b) => seriesPriority(a) - seriesPriority(b) || a.length - b.length);
+  const chosenSeries = seriesNames[0] || null;
+  const chosenMembersMap = (chosenSeries && seriesMembersBySeries.get(chosenSeries))
+    || (seriesNames.map(n => seriesMembersBySeries.get(n)).find(m => m && m.size > 1))
+    || new Map();
+
+  const seriesMembers = [...chosenMembersMap.values()]
     .sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || (a.title || '').localeCompare(b.title || ''))
     .slice(0, 16)
     .map(m => ({ ...m, year: m.year ? String(m.year) : null }));
@@ -215,7 +262,7 @@ async function fetchWikidataFilmDossier(imdbId) {
     composers: [...composers].slice(0, 4),
     movements: [...movements].slice(0, 4),
     basedOn: [...basedOnMap.values()].slice(0, 3),
-    series: seriesNames[0] || null,
+    series: chosenSeries,
     follows,
     followedBy,
     seriesMembers,
