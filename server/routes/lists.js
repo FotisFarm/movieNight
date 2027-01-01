@@ -226,10 +226,10 @@ async function ensureMovieInCatalog({ imdb_id, title, year, director = '', watch
     existing = await db.get('SELECT * FROM movies WHERE imdb_id = ?', cleanImdb);
   }
   if (!existing && title) {
-    existing = await db.get(
-      'SELECT * FROM movies WHERE LOWER(title) = LOWER(?) AND (year = ? OR ? = "") LIMIT 1',
-      String(title).trim(), String(year || '').trim(), String(year || '').trim()
-    );
+    const cleanYear = String(year || '').trim();
+    existing = cleanYear
+      ? await db.get('SELECT * FROM movies WHERE LOWER(title) = LOWER(?) AND year = ? LIMIT 1', String(title).trim(), cleanYear)
+      : await db.get('SELECT * FROM movies WHERE LOWER(title) = LOWER(?) LIMIT 1', String(title).trim());
   }
 
   let movieId;
