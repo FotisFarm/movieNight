@@ -320,7 +320,7 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                   </div>
 
                   <div className="mdblist-preview-note">
-                    Importing adds all <strong>{preview.matchedCount} matched catalog films</strong> immediately and links this list so you can browse &amp; 1-click Watchlist the remaining <strong>{preview.totalInSource - preview.matchedCount} missing films</strong> anytime.
+                    Importing adds all <strong>{preview.matchedCount} matched catalog films</strong> immediately and links this list so you can browse &amp; 1-click Quick Add the remaining <strong>{preview.totalInSource - preview.matchedCount} missing films</strong> to your catalog anytime.
                   </div>
 
                   <div className="mdblist-preview-sample">
@@ -412,7 +412,7 @@ function ListDetail({ listKey, voter }) {
         imdb_id: item.imdb_id,
         title: item.title,
         year: item.year,
-        addToWatchlist: true,
+        addToWatchlist: false,
       });
       const [fresh, prog] = await Promise.all([
         api.getList(list.id),
@@ -420,7 +420,7 @@ function ListDetail({ listKey, voter }) {
       ]);
       setList(fresh);
       if (prog?.linked) setMdbProgress(prog);
-      toast(`Added “${item.title}” to Watchlist & list`);
+      toast(`Added “${item.title}” to catalog & list`);
     } catch (e) {
       toast(e.message || 'Could not add film');
     } finally {
@@ -563,87 +563,104 @@ function ListDetail({ listKey, voter }) {
         {canEdit && films.length > 1 ? ' · drag to reorder' : ''}
       </div>
 
-      {mdbProgress && mdbProgress.totalInSource > 0 && (
-        <div className="mdblist-progress-card list-detail-progress">
-          <div className="mdblist-progress-stats">
-            <span>
-              🏆 Club Completion: <strong>{mdbProgress.watchedCount}</strong> / {mdbProgress.totalInSource} watched ({Math.round((mdbProgress.watchedCount / mdbProgress.totalInSource) * 100)}%)
-            </span>
-            <span>{mdbProgress.matchedCount} in catalog · {mdbProgress.missing?.length || 0} missing</span>
-          </div>
-          <div className="mdblist-progress-track">
-            <div
-              className="mdblist-progress-fill-catalog"
-              style={{ width: `${(mdbProgress.matchedCount / mdbProgress.totalInSource) * 100}%` }}
-            />
-            <div
-              className="mdblist-progress-fill-watched"
-              style={{ width: `${(mdbProgress.watchedCount / mdbProgress.totalInSource) * 100}%` }}
-            />
-          </div>
-          {mdbProgress.missing?.length > 0 && (
-            <div className="mdblist-missing-wrap">
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setShowMissing(s => !s)}
-              >
-                {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films & add to Watchlist ▾`}
-              </button>
-              {showMissing && (
-                <div className="mdblist-missing-drawer">
-                  <input
-                    className="input"
-                    value={missingFilter}
-                    onChange={e => setMissingFilter(e.target.value)}
-                    placeholder="Filter missing films by title or year…"
-                    style={{ marginBottom: 8 }}
-                  />
-                  <div className="mdblist-missing-items">
-                    {mdbProgress.missing
-                      .filter(it => !missingFilter.trim() || `${it.title} ${it.year}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
-                      .slice(0, 80)
-                      .map((it, idx) => {
-                        const key = it.imdb_id || `${it.title}-${it.year}-${idx}`;
-                        const busy = addingExtKey === (it.imdb_id || `${it.title}-${it.year}`);
-                        return (
-                          <div key={key} className="mdblist-missing-row">
-                            <div className="mdblist-missing-info">
-                              <span className="mdblist-missing-title">{it.title}</span>
-                              {it.year && <span className="mdblist-missing-year">{it.year}</span>}
-                            </div>
-                            <div className="mdblist-missing-actions">
-                              {it.imdb_id && (
-                                <a
-                                  href={`https://www.imdb.com/title/${it.imdb_id}/`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="mdblist-missing-imdb"
-                                >
-                                  IMDb ↗
-                                </a>
-                              )}
-                              {canModifyItems && (
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-xs"
-                                  disabled={busy || Boolean(addingExtKey)}
-                                  onClick={() => addMissingFilm(it)}
-                                >
-                                  {busy ? 'Adding…' : '+ Watchlist'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
+      {(mdbProgress?.totalInSource > 0 || films.length > 0) && (() => {
+        const isLinked = Boolean(mdbProgress?.totalInSource > 0);
+        const total = isLinked ? mdbProgress.totalInSource : films.length;
+        const watched = isLinked
+          ? mdbProgress.watchedCount
+          : films.filter(f => (f.voterCount ?? 0) >= 1).length;
+        const inCatalog = isLinked ? mdbProgress.matchedCount : films.length;
+        const pct = total > 0 ? Math.round((watched / total) * 100) : 0;
+        const myWatched = voter ? films.filter(f => f.ratings?.[voter] != null).length : null;
+        return (
+          <div className="mdblist-progress-card list-detail-progress">
+            <div className="mdblist-progress-stats">
+              <span>
+                🏆 Club Completion: <strong>{watched}</strong> / {total} watched ({pct}%)
+              </span>
+              <span>
+                {isLinked
+                  ? `${inCatalog} in catalog · ${mdbProgress.missing?.length || 0} missing`
+                  : `${total - watched} unwatched${myWatched != null ? ` · You: ${myWatched}/${total}` : ''}`}
+              </span>
             </div>
-          )}
-        </div>
-      )}
+            <div className="mdblist-progress-track">
+              {isLinked && (
+                <div
+                  className="mdblist-progress-fill-catalog"
+                  style={{ width: `${(inCatalog / total) * 100}%` }}
+                />
+              )}
+              <div
+                className="mdblist-progress-fill-watched"
+                style={{ width: `${(watched / total) * 100}%` }}
+              />
+            </div>
+            {isLinked && mdbProgress.missing?.length > 0 && (
+              <div className="mdblist-missing-wrap">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => setShowMissing(s => !s)}
+                >
+                  {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films ▾`}
+                </button>
+                {showMissing && (
+                  <div className="mdblist-missing-drawer">
+                    <input
+                      className="input"
+                      value={missingFilter}
+                      onChange={e => setMissingFilter(e.target.value)}
+                      placeholder="Filter missing films by title or year…"
+                      style={{ marginBottom: 8 }}
+                    />
+                    <div className="mdblist-missing-items">
+                      {mdbProgress.missing
+                        .filter(it => !missingFilter.trim() || `${it.title} ${it.year}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
+                        .slice(0, 80)
+                        .map((it, idx) => {
+                          const key = it.imdb_id || `${it.title}-${it.year}-${idx}`;
+                          const busy = addingExtKey === (it.imdb_id || `${it.title}-${it.year}`);
+                          return (
+                            <div key={key} className="mdblist-missing-row">
+                              <div className="mdblist-missing-info">
+                                <span className="mdblist-missing-title">{it.title}</span>
+                                {it.year && <span className="mdblist-missing-year">{it.year}</span>}
+                              </div>
+                              <div className="mdblist-missing-actions">
+                                {it.imdb_id && (
+                                  <a
+                                    href={`https://www.imdb.com/title/${it.imdb_id}/`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mdblist-missing-imdb"
+                                  >
+                                    IMDb ↗
+                                  </a>
+                                )}
+                                {canModifyItems && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-xs"
+                                    disabled={busy || Boolean(addingExtKey)}
+                                    onClick={() => addMissingFilm(it)}
+                                    title="Quick add film to catalog & this list"
+                                  >
+                                    {busy ? 'Adding…' : '+ Quick Add'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {canModifyItems && <AddFilmBox existingIds={existingIds} onAdd={addFilm} />}
 

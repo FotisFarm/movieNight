@@ -434,7 +434,7 @@ router.post('/:key/add-external', ah(async (req, res) => {
     return res.status(403).json({ error: 'Modifying production lists is disabled in sandbox mode.' });
   }
 
-  const { imdb_id, title, year, director, addToWatchlist = true } = req.body || {};
+  const { imdb_id, title, year, director, addToWatchlist = false } = req.body || {};
   if (!title && !imdb_id) return res.status(400).json({ error: 'title or imdb_id is required' });
 
   const groupId = getListGroupId(list);
