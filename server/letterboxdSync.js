@@ -145,25 +145,41 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
           continue;
         }
 
+        const skippedIds = [];
+        const updatesToPersist = [];
+
         for (const movie of chunk) {
           const cleanImdb = String(movie.imdb_id || '').trim();
           const entry = batchRes.map.get(cleanImdb);
           if (entry && entry.metadata) {
             const ratingChanged = entry.rating != null && entry.rating !== movie.letterboxd_rating;
-            await persistMdbListMetadata(db, movie.id, entry.metadata, { stampTimestamp: true });
-            if (ratingChanged || entry.metadata.country || entry.metadata.rt_critics != null || entry.metadata.metacritic != null) {
-              lastRunInfo.updatedCount++;
-            } else {
-              lastRunInfo.skippedCount++;
-            }
+            updatesToPersist.push({ movie, entry, ratingChanged });
           } else {
-            await db.run(
-              "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
-              movie.id
-            );
-            lastRunInfo.skippedCount++;
+            skippedIds.push(movie.id);
           }
           lastRunInfo.totalChecked++;
+        }
+
+        if (updatesToPersist.length > 0) {
+          await db.transaction(async (tx) => {
+            for (const { movie, entry, ratingChanged } of updatesToPersist) {
+              await persistMdbListMetadata(tx, movie.id, entry.metadata, { stampTimestamp: true });
+              if (ratingChanged || entry.metadata.country || entry.metadata.rt_critics != null || entry.metadata.metacritic != null) {
+                lastRunInfo.updatedCount++;
+              } else {
+                lastRunInfo.skippedCount++;
+              }
+            }
+          });
+        }
+
+        if (skippedIds.length > 0) {
+          const ph = skippedIds.map(() => '?').join(',');
+          await db.run(
+            `UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id IN (${ph})`,
+            ...skippedIds
+          );
+          lastRunInfo.skippedCount += skippedIds.length;
         }
 
         if (start + BATCH_CHUNK_SIZE < total && !abortRequested) {

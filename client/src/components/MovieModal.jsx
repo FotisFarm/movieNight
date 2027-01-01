@@ -113,6 +113,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   const [editKeywords, setEditKeywords] = useState([]);
   const [newKeyword, setNewKeyword] = useState('');
   const [showKeywords, setShowKeywords] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [lbSyncing, setLbSyncing] = useState(false);
   const [lbSyncFeedback, setLbSyncFeedback] = useState(null);
   const lbSyncTimerRef = useRef(null);
@@ -134,6 +135,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     setProvidersLoading(false);
     lastFetchedProvidersIdRef.current = null;
     setShowKeywords(false);
+    setShowDetails(false);
     setLbSyncing(false);
     setLbSyncFeedback(null);
     if (lbSyncTimerRef.current) {
@@ -746,24 +748,14 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
               )}
             </div>
 
-            {/* External Critics & Consensus Ratings (MDBList) */}
-            {(movie.rt_critics != null || movie.rt_audience != null || movie.metacritic != null || movie.imdb_rating != null) && (
+            {/* Compact Single-Line Critics Strip (RT Critics, Metacritic, IMDb) */}
+            {(movie.rt_critics != null || movie.metacritic != null || movie.imdb_rating != null) && (
               <div className="critics-strip">
                 {movie.rt_critics != null && (
                   <div className="critic-pill" title="Rotten Tomatoes Critics (Tomatometer)">
                     <span>{movie.rt_critics >= 60 ? '🍅' : '🤢'}</span>
-                    <span className="critic-lbl">RT</span>
                     <strong className={movie.rt_critics >= 75 ? 'score-high' : movie.rt_critics >= 60 ? 'score-mid' : 'score-low'}>
                       {movie.rt_critics}%
-                    </strong>
-                  </div>
-                )}
-                {movie.rt_audience != null && (
-                  <div className="critic-pill" title="Rotten Tomatoes Audience (Popcornmeter)">
-                    <span>🍿</span>
-                    <span className="critic-lbl">Aud</span>
-                    <strong className={movie.rt_audience >= 75 ? 'score-high' : movie.rt_audience >= 60 ? 'score-mid' : 'score-low'}>
-                      {movie.rt_audience}%
                     </strong>
                   </div>
                 )}
@@ -772,7 +764,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                     <span className={`mc-badge ${movie.metacritic >= 61 ? 'mc-high' : movie.metacritic >= 40 ? 'mc-mid' : 'mc-low'}`}>
                       {movie.metacritic}
                     </span>
-                    <span className="critic-lbl">Meta</span>
+                    <span className="critic-lbl">MC</span>
                   </div>
                 )}
                 {movie.imdb_rating != null && (
@@ -784,49 +776,77 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
               </div>
             )}
 
-            {/* Awards Banner */}
-            {movie.awards && (
-              <div className="movie-awards-banner" title={movie.awards}>
-                <span className="movie-awards-icon">🏆</span>
-                <span className="movie-awards-text">{movie.awards}</span>
-              </div>
-            )}
+            {/* Progressive-Disclosure Film Details (Awards, Country, Language, Studios, Box Office, Digital) */}
+            {(movie.awards || movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital || movie.rt_audience != null) && (
+              <div className="movie-details-accordion">
+                <button
+                  type="button"
+                  className={`movie-modal-kw-toggle-btn${showDetails ? ' active' : ''}`}
+                  onClick={() => setShowDetails(d => !d)}
+                  aria-expanded={showDetails}
+                >
+                  <span>ℹ️ Film Details</span>
+                  {!showDetails && (
+                    <span className="details-teaser">
+                      {[
+                        movie.country ? countryFlag(movie.country) : null,
+                        movie.awards ? '🏆' : null,
+                        movie.revenue ? formatMoney(movie.revenue) : null,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                  <span style={{ opacity: 0.7 }}>{showDetails ? '▴' : '▾'}</span>
+                </button>
 
-            {/* Country, Language, Studios, Box Office & Digital Release */}
-            {(movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital) && (
-              <div className="movie-meta-chips">
-                {movie.country && (
-                  <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
-                    {countryFlag(movie.country)} {countryName(movie.country)}
-                  </span>
+                {showDetails && (
+                  <div className="movie-details-body">
+                    {movie.awards && (
+                      <div className="movie-awards-banner" title={movie.awards}>
+                        <span className="movie-awards-icon">🏆</span>
+                        <span className="movie-awards-text">{movie.awards}</span>
+                      </div>
+                    )}
+                    <div className="movie-meta-chips">
+                      {movie.country && (
+                        <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
+                          {countryFlag(movie.country)} {countryName(movie.country)}
+                        </span>
+                      )}
+                      {movie.language && (
+                        <span className="movie-meta-chip" title={`Language: ${languageName(movie.language)}`}>
+                          🗣️ {languageName(movie.language)}
+                        </span>
+                      )}
+                      {movie.rt_audience != null && (
+                        <span className="movie-meta-chip" title="Rotten Tomatoes Audience (Popcornmeter)">
+                          🍿 Audience {movie.rt_audience}%
+                        </span>
+                      )}
+                      {movie.released_digital && (
+                        <span
+                          className={`movie-meta-chip ${movie.released_digital <= new Date().toISOString().slice(0, 10) ? 'chip-digital-live' : 'chip-digital-soon'}`}
+                          title={`Digital release: ${movie.released_digital}`}
+                        >
+                          📺 Digital {movie.released_digital}
+                        </span>
+                      )}
+                      {(movie.budget || movie.revenue) && (
+                        <span className="movie-meta-chip" title={`Budget: ${formatMoney(movie.budget) || 'N/A'} · Box Office: ${formatMoney(movie.revenue) || 'N/A'}`}>
+                          💰 {movie.budget && movie.revenue
+                            ? `${formatMoney(movie.budget)} → ${formatMoney(movie.revenue)}`
+                            : movie.revenue
+                              ? `${formatMoney(movie.revenue)} BO`
+                              : `${formatMoney(movie.budget)} budget`}
+                        </span>
+                      )}
+                      {Array.isArray(movie.studios) && movie.studios.slice(0, 3).map(s => (
+                        <span key={s} className="movie-meta-chip chip-studio" title={`Studio: ${s}`}>
+                          🏢 {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                {movie.language && (
-                  <span className="movie-meta-chip" title={`Language: ${languageName(movie.language)}`}>
-                    🗣️ {languageName(movie.language)}
-                  </span>
-                )}
-                {movie.released_digital && (
-                  <span
-                    className={`movie-meta-chip ${movie.released_digital <= new Date().toISOString().slice(0, 10) ? 'chip-digital-live' : 'chip-digital-soon'}`}
-                    title={`Digital release: ${movie.released_digital}`}
-                  >
-                    📺 {movie.released_digital <= new Date().toISOString().slice(0, 10) ? `Digital ${movie.released_digital}` : `Digital ${movie.released_digital}`}
-                  </span>
-                )}
-                {(movie.budget || movie.revenue) && (
-                  <span className="movie-meta-chip" title={`Budget: ${formatMoney(movie.budget) || 'N/A'} · Box Office: ${formatMoney(movie.revenue) || 'N/A'}`}>
-                    💰 {movie.budget && movie.revenue
-                      ? `${formatMoney(movie.budget)} → ${formatMoney(movie.revenue)}`
-                      : movie.revenue
-                        ? `${formatMoney(movie.revenue)} BO`
-                        : `${formatMoney(movie.budget)} budget`}
-                  </span>
-                )}
-                {Array.isArray(movie.studios) && movie.studios.slice(0, 3).map(s => (
-                  <span key={s} className="movie-meta-chip chip-studio" title={`Studio: ${s}`}>
-                    🏢 {s}
-                  </span>
-                ))}
               </div>
             )}
 

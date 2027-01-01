@@ -1092,30 +1092,25 @@ export default function Recap({ voter, user }) {
                 >
                   <div className="recap-super-tag gold">💰 Box Office King</div>
                   <div className="recap-super-title">{data.groupStats.boxOfficeKing.title} ({data.groupStats.boxOfficeKing.year || ''})</div>
-                  <div className="recap-super-meta">Highest-grossing film watched · Club Avg {data.groupStats.boxOfficeKing.meanScore}/10</div>
+                  <div className="recap-super-meta">
+                    Club Avg {data.groupStats.boxOfficeKing.meanScore}/10
+                    {data.groupStats.indieDarling && data.groupStats.indieDarling.id !== data.groupStats.boxOfficeKing.id && (
+                      <>
+                        {' · Indie: '}
+                        <button
+                          type="button"
+                          className="recap-inline-link"
+                          onClick={e => openMovieModal(data.groupStats.indieDarling.id, e)}
+                          title="Open Indie Darling movie details"
+                        >
+                          {data.groupStats.indieDarling.title} ({formatMoney(data.groupStats.indieDarling.budget)})
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <div className="recap-super-stat-row">
                     <span style={{ color: 'var(--text3)' }}>Worldwide Box Office</span>
                     <strong style={{ color: 'var(--gold)' }}>{formatMoney(data.groupStats.boxOfficeKing.revenue)}</strong>
-                  </div>
-                </div>
-              )}
-
-              {/* Indie Darling (Lowest Budget) */}
-              {data.groupStats.indieDarling && data.groupStats.indieDarling.id !== data.groupStats.boxOfficeKing?.id && (
-                <div
-                  className="recap-super-card recap-clickable-card"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openMovieModal(data.groupStats.indieDarling.id)}
-                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.indieDarling.id)}
-                  title="Open movie details"
-                >
-                  <div className="recap-super-tag green">🎞️ Indie Darling</div>
-                  <div className="recap-super-title">{data.groupStats.indieDarling.title} ({data.groupStats.indieDarling.year || ''})</div>
-                  <div className="recap-super-meta">Smallest production budget · Club Avg {data.groupStats.indieDarling.meanScore}/10</div>
-                  <div className="recap-super-stat-row">
-                    <span style={{ color: 'var(--text3)' }}>Production Budget</span>
-                    <strong style={{ color: '#3fb950' }}>{formatMoney(data.groupStats.indieDarling.budget)}</strong>
                   </div>
                 </div>
               )}

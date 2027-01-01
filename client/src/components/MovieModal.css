@@ -1127,5 +1127,30 @@
   color: #58a6ff;
 }
 
+.movie-details-accordion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: -6px;
+}
+
+.details-teaser {
+  font-weight: 500;
+  color: var(--text3);
+  margin-left: 2px;
+}
+
+.movie-details-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+
 
 

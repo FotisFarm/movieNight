@@ -418,28 +418,24 @@ export default function Watchlist({ voter }) {
                     {m.director} · {m.year || '?'}
                     {m.runtime ? ` · ${formatRuntime(m.runtime)}` : ''}
                   </div>
-                  {(m.released_digital || m.rt_critics != null || m.metacritic != null) && (
-                    <div className="wl-extra-badges">
-                      {m.released_digital && (
+                  {(() => {
+                    if (!m.released_digital) return null;
+                    const today = new Date().toISOString().slice(0, 10);
+                    const currentYear = new Date().getFullYear();
+                    const isRecentOrUpcoming = m.released_digital > today || (parseInt(m.year, 10) >= currentYear - 1);
+                    if (!isRecentOrUpcoming) return null;
+                    const isLive = m.released_digital <= today;
+                    return (
+                      <div className="wl-extra-badges">
                         <span
-                          className={`wl-extra-badge ${m.released_digital <= new Date().toISOString().slice(0, 10) ? 'wl-digital-live' : 'wl-digital-soon'}`}
+                          className={`wl-extra-badge ${isLive ? 'wl-digital-live' : 'wl-digital-soon'}`}
                           title={`Digital release: ${m.released_digital}`}
                         >
-                          {m.released_digital <= new Date().toISOString().slice(0, 10) ? '📺 On Digital' : `📅 Digital ${m.released_digital}`}
+                          {isLive ? '📺 On Digital' : `📅 Digital ${m.released_digital}`}
                         </span>
-                      )}
-                      {m.rt_critics != null && (
-                        <span className="wl-extra-badge" title="Rotten Tomatoes Critics">
-                          {m.rt_critics >= 60 ? '🍅' : '🤢'} {m.rt_critics}%
-                        </span>
-                      )}
-                      {m.metacritic != null && (
-                        <span className="wl-extra-badge" title="Metacritic Metascore">
-                          MC {m.metacritic}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
                   {m.fairScore != null && (
                     <div className="wl-score">Fair avg: <strong className={scoreClass(m.fairScore)}>{fmt(m.fairScore)}</strong></div>
                   )}

@@ -290,6 +290,8 @@ export default function Stats({ voter }) {
   const [dyTarget, setDyTarget] = useState(null); // { type, value } for director/decade modal
   const [filmList, setFilmList] = useState(null); // { label, films } for number-tile modal
   const [showAllDirs, setShowAllDirs] = useState(false);
+  const [insightsTab, setInsightsTab] = useState('world'); // 'world' | 'critics' | 'studios'
+  const [countrySort, setCountrySort] = useState('watched'); // 'watched' | 'rated'
   const { toast, Toast }      = useToast();
 
   const sensors = useSensors(
@@ -535,158 +537,6 @@ export default function Stats({ voter }) {
           )}
         </div>
       </section>
-
-      {/* ── World Cinema, Club vs. Critics, Studios & Box Office (MDBList) ── */}
-      {hasCinemaInsights && (
-        <section className="stats-section">
-          <h2 className="stats-heading">World Cinema, Critics & Box Office</h2>
-
-          {/* Critics & Box Office Highlights */}
-          {(clubLovedCriticsHated || criticsLovedClubHated || boxOfficeKing || indieDarling) && (
-            <div className="global-highlights" style={{ marginBottom: 18 }}>
-              {clubLovedCriticsHated && (
-                <div className="global-highlight" onClick={() => setModalId(clubLovedCriticsHated.id)}>
-                  <div className="global-hl-label">🔥 Club Loved, Critics Hated</div>
-                  <div className="global-hl-title">{clubLovedCriticsHated.title}</div>
-                  <div className="global-hl-meta">
-                    Club {fmt(clubLovedCriticsHated.fairScore)} vs {clubLovedCriticsHated.criticSource} {clubLovedCriticsHated.criticRaw}
-                  </div>
-                  <div className="global-hl-score score-high">+{clubLovedCriticsHated.criticDelta.toFixed(1)}</div>
-                </div>
-              )}
-              {criticsLovedClubHated && (
-                <div className="global-highlight" onClick={() => setModalId(criticsLovedClubHated.id)}>
-                  <div className="global-hl-label">🧐 Critics Loved, Club Hated</div>
-                  <div className="global-hl-title">{criticsLovedClubHated.title}</div>
-                  <div className="global-hl-meta">
-                    Club {fmt(criticsLovedClubHated.fairScore)} vs {criticsLovedClubHated.criticSource} {criticsLovedClubHated.criticRaw}
-                  </div>
-                  <div className="global-hl-score score-low">{criticsLovedClubHated.criticDelta.toFixed(1)}</div>
-                </div>
-              )}
-              {boxOfficeKing && (
-                <div className="global-highlight" onClick={() => setModalId(boxOfficeKing.id)}>
-                  <div className="global-hl-label">💰 Box Office King</div>
-                  <div className="global-hl-title">{boxOfficeKing.title}</div>
-                  <div className="global-hl-meta">{boxOfficeKing.director} · {boxOfficeKing.year}</div>
-                  <div className="global-hl-score score-mid">{formatMoney(boxOfficeKing.revenue)}</div>
-                </div>
-              )}
-              {indieDarling && (
-                <div className="global-highlight" onClick={() => setModalId(indieDarling.id)}>
-                  <div className="global-hl-label">🎞️ Indie Darling (Lowest Budget)</div>
-                  <div className="global-hl-title">{indieDarling.title}</div>
-                  <div className="global-hl-meta">{indieDarling.director} · {indieDarling.year} · Fair {fmt(indieDarling.fairBoosted)}</div>
-                  <div className="global-hl-score score-high">{formatMoney(indieDarling.budget)}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Club vs. Critics Comparison Bar */}
-          {criticsSummary && (
-            <div className="critics-compare-bar">
-              <div className="critics-compare-cell">
-                <span className="critics-compare-lbl">Club Raw Avg</span>
-                <strong className={scoreClass(criticsSummary.clubMean)}>{fmt(criticsSummary.clubMean)}</strong>
-              </div>
-              {criticsSummary.lbMean != null && (
-                <div className="critics-compare-cell">
-                  <span className="critics-compare-lbl">Letterboxd (×2)</span>
-                  <strong>{fmt(criticsSummary.lbMean)}</strong>
-                  <span className="critics-compare-sub">{criticsSummary.lbCount} films</span>
-                </div>
-              )}
-              {criticsSummary.rtMean != null && (
-                <div className="critics-compare-cell">
-                  <span className="critics-compare-lbl">🍅 RT Critics (/10)</span>
-                  <strong>{fmt(criticsSummary.rtMean)}</strong>
-                  <span className="critics-compare-sub">{criticsSummary.rtCount} films</span>
-                </div>
-              )}
-              {criticsSummary.mcMean != null && (
-                <div className="critics-compare-cell">
-                  <span className="critics-compare-lbl">Ⓜ️ Metacritic (/10)</span>
-                  <strong>{fmt(criticsSummary.mcMean)}</strong>
-                  <span className="critics-compare-sub">{criticsSummary.mcCount} films</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* World Cinema Countries + Top Studios Grids */}
-          <div className="insights-two-col">
-            {topCountriesWatched?.length > 0 && (
-              <div className="insights-card">
-                <div className="insights-card-title">🌍 World Cinema (Most Watched Countries)</div>
-                <div className="insights-list">
-                  {topCountriesWatched.map(c => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      className="insights-row"
-                      onClick={() => setDyTarget({ type: 'country', value: c.code })}
-                      title={`View scored films from ${countryName(c.code)}`}
-                    >
-                      <span className="insights-row-name">{countryFlag(c.code)} {countryName(c.code)}</span>
-                      <span className="insights-row-right">
-                        <span className="insights-row-count">{c.count} films</span>
-                        <strong className={scoreClass(c.mean)}>{fmt(c.mean)}</strong>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {topCountriesRated?.length > 0 && (
-              <div className="insights-card">
-                <div className="insights-card-title">🏆 Highest-Rated Countries (≥2 films)</div>
-                <div className="insights-list">
-                  {topCountriesRated.map(c => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      className="insights-row"
-                      onClick={() => setDyTarget({ type: 'country', value: c.code })}
-                      title={`View scored films from ${countryName(c.code)}`}
-                    >
-                      <span className="insights-row-name">{countryFlag(c.code)} {countryName(c.code)}</span>
-                      <span className="insights-row-right">
-                        <span className="insights-row-count">{c.count} films</span>
-                        <strong className={scoreClass(c.mean)}>{fmt(c.mean)}</strong>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {topStudios?.length > 0 && (
-              <div className="insights-card">
-                <div className="insights-card-title">🏢 Top Studios (≥2 films)</div>
-                <div className="insights-list">
-                  {topStudios.map(s => (
-                    <button
-                      key={s.name}
-                      type="button"
-                      className="insights-row"
-                      onClick={() => setDyTarget({ type: 'studio', value: s.name })}
-                      title={`View scored films from ${s.name}`}
-                    >
-                      <span className="insights-row-name">{s.name}</span>
-                      <span className="insights-row-right">
-                        <span className="insights-row-count">{s.count} films</span>
-                        <strong className={scoreClass(s.mean)}>{fmt(s.mean)}</strong>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
 
       {/* ── Voter Overview ── */}
       <section className="stats-section">
@@ -965,6 +815,192 @@ export default function Stats({ voter }) {
           </div>
         );
       })()}
+
+      {/* ── Compact Tabbed Cinema Insights (below Voter Overview) ── */}
+      {hasCinemaInsights && (
+        <section className="stats-section">
+          <div className="insights-header-bar">
+            <h2 className="stats-heading" style={{ margin: 0 }}>Cinema Insights</h2>
+            <div className="insights-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={insightsTab === 'world'}
+                className={`insights-tab-btn${insightsTab === 'world' ? ' active' : ''}`}
+                onClick={() => setInsightsTab('world')}
+              >
+                🌍 World Cinema
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={insightsTab === 'critics'}
+                className={`insights-tab-btn${insightsTab === 'critics' ? ' active' : ''}`}
+                onClick={() => setInsightsTab('critics')}
+              >
+                🎭 vs. Critics
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={insightsTab === 'studios'}
+                className={`insights-tab-btn${insightsTab === 'studios' ? ' active' : ''}`}
+                onClick={() => setInsightsTab('studios')}
+              >
+                💰 Studios & Box Office
+              </button>
+            </div>
+          </div>
+
+          {insightsTab === 'world' && (
+            <div className="insights-card">
+              <div className="insights-card-head">
+                <span className="insights-card-title">
+                  {countrySort === 'watched' ? 'Most Watched Countries' : 'Highest-Rated Countries (≥2 films)'}
+                </span>
+                <div className="insights-subtoggle">
+                  <button
+                    type="button"
+                    className={`insights-sub-btn${countrySort === 'watched' ? ' active' : ''}`}
+                    onClick={() => setCountrySort('watched')}
+                  >
+                    Most Watched
+                  </button>
+                  <button
+                    type="button"
+                    className={`insights-sub-btn${countrySort === 'rated' ? ' active' : ''}`}
+                    onClick={() => setCountrySort('rated')}
+                  >
+                    Highest Rated
+                  </button>
+                </div>
+              </div>
+              <div className="insights-list">
+                {(countrySort === 'watched' ? topCountriesWatched : topCountriesRated).map(c => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className="insights-row"
+                    onClick={() => setDyTarget({ type: 'country', value: c.code })}
+                    title={`View scored films from ${countryName(c.code)}`}
+                  >
+                    <span className="insights-row-name">{countryFlag(c.code)} {countryName(c.code)}</span>
+                    <span className="insights-row-right">
+                      <span className="insights-row-count">{c.count} films</span>
+                      <strong className={scoreClass(c.mean)}>{fmt(c.mean)}</strong>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {insightsTab === 'critics' && (
+            <div className="insights-tab-stack">
+              {criticsSummary && (
+                <div className="critics-compare-bar" style={{ marginBottom: 0 }}>
+                  <div className="critics-compare-cell">
+                    <span className="critics-compare-lbl">Club Avg</span>
+                    <strong className={scoreClass(criticsSummary.clubMean)}>{fmt(criticsSummary.clubMean)}</strong>
+                  </div>
+                  {criticsSummary.lbMean != null && (
+                    <div className="critics-compare-cell">
+                      <span className="critics-compare-lbl">Letterboxd (×2)</span>
+                      <strong>{fmt(criticsSummary.lbMean)}</strong>
+                      <span className="critics-compare-sub">{criticsSummary.lbCount} films</span>
+                    </div>
+                  )}
+                  {criticsSummary.rtMean != null && (
+                    <div className="critics-compare-cell">
+                      <span className="critics-compare-lbl">🍅 RT Critics</span>
+                      <strong>{fmt(criticsSummary.rtMean)}</strong>
+                      <span className="critics-compare-sub">{criticsSummary.rtCount} films</span>
+                    </div>
+                  )}
+                  {criticsSummary.mcMean != null && (
+                    <div className="critics-compare-cell">
+                      <span className="critics-compare-lbl">Ⓜ️ Metacritic</span>
+                      <strong>{fmt(criticsSummary.mcMean)}</strong>
+                      <span className="critics-compare-sub">{criticsSummary.mcCount} films</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {(clubLovedCriticsHated || criticsLovedClubHated) && (
+                <div className="insights-two-col">
+                  {clubLovedCriticsHated && (
+                    <div className="global-highlight" onClick={() => setModalId(clubLovedCriticsHated.id)}>
+                      <div className="global-hl-label">🔥 Club Loved, Critics Hated</div>
+                      <div className="global-hl-title">{clubLovedCriticsHated.title}</div>
+                      <div className="global-hl-meta">
+                        Club {fmt(clubLovedCriticsHated.fairScore)} vs {clubLovedCriticsHated.criticSource} {clubLovedCriticsHated.criticRaw}
+                      </div>
+                      <div className="global-hl-score score-high">+{clubLovedCriticsHated.criticDelta.toFixed(1)}</div>
+                    </div>
+                  )}
+                  {criticsLovedClubHated && (
+                    <div className="global-highlight" onClick={() => setModalId(criticsLovedClubHated.id)}>
+                      <div className="global-hl-label">🧐 Critics Loved, Club Hated</div>
+                      <div className="global-hl-title">{criticsLovedClubHated.title}</div>
+                      <div className="global-hl-meta">
+                        Club {fmt(criticsLovedClubHated.fairScore)} vs {criticsLovedClubHated.criticSource} {criticsLovedClubHated.criticRaw}
+                      </div>
+                      <div className="global-hl-score score-low">{criticsLovedClubHated.criticDelta.toFixed(1)}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {insightsTab === 'studios' && (
+            <div className="insights-tab-stack">
+              {(boxOfficeKing || indieDarling) && (
+                <div className="insights-two-col">
+                  {boxOfficeKing && (
+                    <div className="global-highlight" onClick={() => setModalId(boxOfficeKing.id)}>
+                      <div className="global-hl-label">💰 Box Office King</div>
+                      <div className="global-hl-title">{boxOfficeKing.title}</div>
+                      <div className="global-hl-meta">{boxOfficeKing.director} · {boxOfficeKing.year}</div>
+                      <div className="global-hl-score score-mid">{formatMoney(boxOfficeKing.revenue)}</div>
+                    </div>
+                  )}
+                  {indieDarling && (
+                    <div className="global-highlight" onClick={() => setModalId(indieDarling.id)}>
+                      <div className="global-hl-label">🎞️ Indie Darling (Lowest Budget)</div>
+                      <div className="global-hl-title">{indieDarling.title}</div>
+                      <div className="global-hl-meta">{indieDarling.director} · {indieDarling.year}</div>
+                      <div className="global-hl-score score-high">{formatMoney(indieDarling.budget)}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+              {topStudios?.length > 0 && (
+                <div className="insights-card">
+                  <div className="insights-card-title">🏢 Top Studios (≥2 films)</div>
+                  <div className="insights-list">
+                    {topStudios.map(s => (
+                      <button
+                        key={s.name}
+                        type="button"
+                        className="insights-row"
+                        onClick={() => setDyTarget({ type: 'studio', value: s.name })}
+                        title={`View scored films from ${s.name}`}
+                      >
+                        <span className="insights-row-name">{s.name}</span>
+                        <span className="insights-row-right">
+                          <span className="insights-row-count">{s.count} films</span>
+                          <strong className={scoreClass(s.mean)}>{fmt(s.mean)}</strong>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {dyTarget && (
         <DirectorYearModal
