@@ -74,7 +74,8 @@ export const api = {
     const qs = params.toString();
     return request(`/lists/mdblist/browse${qs ? `?${qs}` : ''}`);
   },
-  previewMdbList: (listId) => request(`/lists/mdblist/${encodeURIComponent(listId)}/preview`),
+  previewMdbList: (listId, { external = false } = {}) =>
+    request(`/lists/mdblist/${encodeURIComponent(listId)}/preview${external ? '?external=1' : ''}`),
   importMdbList: (data) => request('/lists/mdblist/import', { method: 'POST', body: data }),
   getListMdbProgress: (key) => request(`/lists/${encodeURIComponent(key)}/mdblist-progress`),
   syncListMdbList: (key) => request(`/lists/${encodeURIComponent(key)}/sync-mdblist`, { method: 'POST' }),

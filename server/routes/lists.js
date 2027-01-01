@@ -451,16 +451,18 @@ router.get('/mdblist/browse', ah(async (req, res) => {
 router.get('/mdblist/:listId/preview', ah(async (req, res) => {
   const listId = parseMdbListId(req.params.listId);
   if (!listId) return res.status(400).json({ error: 'Invalid MDBList ID' });
+  const external = req.query.external === '1' || req.query.external === 'true';
 
   const [info, itemsRes] = await Promise.all([
-    fetchMdbListListInfo(listId),
-    fetchMdbListListItems(listId, { limit: 250 }),
+    fetchMdbListListInfo(listId, { external }),
+    fetchMdbListListItems(listId, { limit: 250, external, fresh: external }),
   ]);
   if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
 
   const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
   res.json({
-    list: info || { id: listId, name: `MDBList #${listId}`, description: '', movies: cross.totalInSource, likes: 0 },
+    list: info || { id: listId, name: `MDBList #${listId}`, description: '', movies: cross.totalInSource, likes: 0, external },
+    external,
     ignoredSeriesCount: itemsRes.ignoredSeriesCount || 0,
     ...cross,
   });
@@ -471,10 +473,11 @@ router.post('/mdblist/import', ah(async (req, res) => {
   const listId = parseMdbListId(req.body.mdblist_id);
   if (!listId) return res.status(400).json({ error: 'mdblist_id is required' });
   const importAllMissing = Boolean(req.body.importAllMissing);
+  const external = Boolean(req.body.external);
 
   const [info, itemsRes] = await Promise.all([
-    fetchMdbListListInfo(listId),
-    fetchMdbListListItems(listId, { limit: 250 }),
+    fetchMdbListListInfo(listId, { external }),
+    fetchMdbListListItems(listId, { limit: 250, external, fresh: external }),
   ]);
   if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
 
@@ -482,7 +485,7 @@ router.post('/mdblist/import', ah(async (req, res) => {
   const description = cleanDescription(
     req.body.description !== undefined
       ? req.body.description
-      : (info?.description || `Imported from MDBList (${itemsRes.items.length} films)`)
+      : (info?.description || (info?.url ? `Synced via MDBList (${info.url})` : `Imported from MDBList (${itemsRes.items.length} films)`))
   );
 
   const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
@@ -494,8 +497,8 @@ router.post('/mdblist/import', ah(async (req, res) => {
   const slug = await uniqueSlug(db, title);
 
   const result = await db.run(
-    `INSERT INTO ${targetTable} (title, description, created_by, slug, group_id, mdblist_id) VALUES (?, ?, ?, ?, ?, ?)`,
-    title, description, req.session.voter, slug, groupId, listId
+    `INSERT INTO ${targetTable} (title, description, created_by, slug, group_id, mdblist_id, mdblist_external) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    title, description, req.session.voter, slug, groupId, listId, external ? 1 : 0
   );
   const newListId = result.lastInsertRowid;
 
@@ -537,7 +540,8 @@ router.get('/:key/mdblist-progress', ah(async (req, res) => {
   if (!await userCanAccessList(req, list)) return res.status(404).json({ error: 'Not found' });
   if (!list.mdblist_id) return res.json({ linked: false });
 
-  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250 });
+  const external = Boolean(list.mdblist_external);
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250, external });
   if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
 
   const listGroupId = getListGroupId(list);
@@ -547,6 +551,7 @@ router.get('/:key/mdblist-progress', ah(async (req, res) => {
   res.json({
     linked: true,
     mdblist_id: list.mdblist_id,
+    mdblist_external: external,
     totalInSource: cross.totalInSource,
     matchedCount: cross.matchedCount,
     watchedCount: cross.watchedCount,
@@ -565,7 +570,8 @@ router.post('/:key/sync-mdblist', ah(async (req, res) => {
   }
   if (!list.mdblist_id) return res.status(400).json({ error: 'This list is not linked to an MDBList source' });
 
-  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250, fresh: true });
+  const external = Boolean(list.mdblist_external);
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250, fresh: true, external });
   if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
 
   const listGroupId = getListGroupId(list);
@@ -628,7 +634,8 @@ router.post('/:key/add-all-missing', ah(async (req, res) => {
   }
   if (!list.mdblist_id) return res.status(400).json({ error: 'This list is not linked to an MDBList source' });
 
-  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250 });
+  const external = Boolean(list.mdblist_external);
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250, external });
   if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
 
   const listGroupId = getListGroupId(list);

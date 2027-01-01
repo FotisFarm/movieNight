@@ -343,6 +343,7 @@ async function init() {
   // is slugged below, so lists created before this migration keep working.
   try { await client.execute('ALTER TABLE lists ADD COLUMN slug TEXT DEFAULT NULL'); } catch (_) {}
   try { await client.execute('ALTER TABLE lists ADD COLUMN mdblist_id INTEGER DEFAULT NULL'); } catch (_) {}
+  try { await client.execute('ALTER TABLE lists ADD COLUMN mdblist_external INTEGER NOT NULL DEFAULT 0'); } catch (_) {}
   await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_lists_slug ON lists(slug)');
 
   await initMultiGroup();
@@ -523,6 +524,7 @@ async function init() {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_sandbox_lists_slug ON sandbox_lists(slug);
       try { await client.execute('ALTER TABLE sandbox_lists ADD COLUMN group_id INTEGER REFERENCES groups(id) DEFAULT 1'); } catch (_) {}
       try { await client.execute('ALTER TABLE sandbox_lists ADD COLUMN mdblist_id INTEGER DEFAULT NULL'); } catch (_) {}
+      try { await client.execute('ALTER TABLE sandbox_lists ADD COLUMN mdblist_external INTEGER NOT NULL DEFAULT 0'); } catch (_) {}
 
       CREATE TABLE IF NOT EXISTS sandbox_list_items (
         id       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -609,10 +611,10 @@ async function init() {
 
       DROP VIEW IF EXISTS v6_effective_lists;
       CREATE VIEW v6_effective_lists AS
-      SELECT id, title, description, created_by, created_at, slug, COALESCE(group_id, 1) AS group_id, mdblist_id
+      SELECT id, title, description, created_by, created_at, slug, COALESCE(group_id, 1) AS group_id, mdblist_id, COALESCE(mdblist_external, 0) AS mdblist_external
       FROM lists
       UNION ALL
-      SELECT id, title, description, created_by, created_at, slug, COALESCE(group_id, 1) AS group_id, mdblist_id
+      SELECT id, title, description, created_by, created_at, slug, COALESCE(group_id, 1) AS group_id, mdblist_id, COALESCE(mdblist_external, 0) AS mdblist_external
       FROM sandbox_lists;
 
       DROP VIEW IF EXISTS v6_effective_list_items;

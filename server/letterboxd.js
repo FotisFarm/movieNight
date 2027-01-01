@@ -456,6 +456,7 @@ function normalizeMdbListSummary(l, { isExternal = false } = {}) {
     likes: Number(l.likes ?? 0),
     dynamic: Boolean(l.dynamic || isExternal),
     external: Boolean(isExternal || l.external),
+    source: l.source || '',
     url: l.url || '',
   };
 }
@@ -473,21 +474,21 @@ async function fetchMdbListUserLists() {
     return { ok: false, error: `MDBList returned HTTP ${ownRes.statusCode || extRes.statusCode || 0}`, lists: [] };
   }
 
-  const byId = new Map();
+  const byKey = new Map();
   if (ownRes.statusCode === 200 && Array.isArray(ownRes.json)) {
     for (const raw of ownRes.json) {
       const norm = normalizeMdbListSummary(raw, { isExternal: false });
-      if (norm) byId.set(norm.id, norm);
+      if (norm) byKey.set(`own:${norm.id}`, norm);
     }
   }
   if (extRes.statusCode === 200 && Array.isArray(extRes.json)) {
     for (const raw of extRes.json) {
       const norm = normalizeMdbListSummary(raw, { isExternal: true });
-      if (norm && !byId.has(norm.id)) byId.set(norm.id, norm);
+      if (norm) byKey.set(`ext:${norm.id}`, norm);
     }
   }
 
-  return { ok: true, lists: [...byId.values()] };
+  return { ok: true, lists: [...byKey.values()] };
 }
 
 async function fetchMdbListListByUserSlug(username, slug) {
@@ -545,11 +546,20 @@ async function searchMdbListLists(query) {
   return { ok: true, lists };
 }
 
-async function fetchMdbListListInfo(listId) {
+async function fetchMdbListListInfo(listId, { external = false } = {}) {
   const apiKey = getMdbListApiKey();
   if (!apiKey) return null;
   const id = parseInt(listId, 10);
   if (!id) return null;
+
+  if (external) {
+    const extRes = await mdblistRequest('GET', `/external/lists/user?apikey=${encodeURIComponent(apiKey)}`);
+    if (extRes.statusCode === 200 && Array.isArray(extRes.json)) {
+      const found = extRes.json.find(x => Number(x.id) === id);
+      if (found) return normalizeMdbListSummary(found, { isExternal: true });
+    }
+    return null;
+  }
 
   const res = await mdblistRequest('GET', `/lists/${id}?apikey=${encodeURIComponent(apiKey)}`);
   if (res.statusCode !== 200 || !res.json) return null;
@@ -557,33 +567,25 @@ async function fetchMdbListListInfo(listId) {
   return normalizeMdbListSummary(raw);
 }
 
-async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = false } = {}) {
+async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = false, external = false } = {}) {
   const apiKey = getMdbListApiKey();
   if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', items: [], ignoredSeriesCount: 0 };
   const id = parseInt(listId, 10);
   if (!id) return { ok: false, error: 'Invalid list ID', items: [], ignoredSeriesCount: 0 };
 
-  const cacheKey = `${id}:${limit}:${offset}`;
+  const cacheKey = `${external ? 'ext' : 'std'}:${id}:${limit}:${offset}`;
   const cached = listItemsCache.get(cacheKey);
   if (!fresh && cached && (Date.now() - cached.cachedAt < LIST_CACHE_TTL)) {
     return { ok: true, items: cached.items, ignoredSeriesCount: cached.ignoredSeriesCount || 0 };
   }
 
-  let res = await mdblistRequest(
+  const basePath = external ? `/external/lists/${id}/items` : `/lists/${id}/items`;
+  const res = await mdblistRequest(
     'GET',
-    `/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
+    `${basePath}?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
   );
   if (res.statusCode !== 200 || !res.json) {
-    // Fallback for MDBList External Lists (e.g., synced Letterboxd lists)
-    const extRes = await mdblistRequest(
-      'GET',
-      `/external/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
-    );
-    if (extRes.statusCode === 200 && extRes.json) {
-      res = extRes;
-    } else {
-      return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
-    }
+    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
   }
 
   const showsSkippedFromBucket = Array.isArray(res.json.shows) ? res.json.shows.length : 0;

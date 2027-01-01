@@ -180,13 +180,15 @@ function MdbListImportModal({ onClose, onImported, toast }) {
 
   async function openPreview(item) {
     setSelected(item);
-    setCustomTitle(item.name || '');
+    setCustomTitle(item.name && item.name !== 'Just Created' ? item.name : (item.url ? item.url.split('/').pop().replace(/-/g, ' ') : item.name || ''));
     setPreview(null);
     setPreviewLoading(true);
     try {
-      const res = await api.previewMdbList(item.id);
+      const res = await api.previewMdbList(item.id, { external: Boolean(item.external) });
       setPreview(res);
-      if (res?.list?.name && !item.name) setCustomTitle(res.list.name);
+      if (res?.list?.name && res.list.name !== 'Just Created' && (!item.name || item.name === 'Just Created')) {
+        setCustomTitle(res.list.name);
+      }
     } catch (e) {
       toast(e.message || 'Could not preview list');
       setSelected(null);
@@ -201,6 +203,7 @@ function MdbListImportModal({ onClose, onImported, toast }) {
     try {
       const created = await api.importMdbList({
         mdblist_id: selected.id,
+        external: Boolean(selected.external),
         title: customTitle.trim() || selected.name,
         importAllMissing,
       });
@@ -272,18 +275,22 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                 <div className="mdblist-results">
                   {results.map(l => (
                     <button
-                      key={l.id}
+                      key={`${l.external ? 'ext' : 'std'}-${l.id}`}
                       type="button"
                       className="mdblist-result-row"
                       onClick={() => openPreview(l)}
                     >
                       <div className="mdblist-result-main">
                         <div className="mdblist-result-title">
-                          {l.name}
-                          {l.external && <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>External</span>}
+                          {l.name === 'Just Created' && l.url ? l.url : l.name}
+                          {l.external && (
+                            <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>
+                              {l.source === 'letterboxd' ? 'Letterboxd' : 'External'}
+                            </span>
+                          )}
                         </div>
                         <div className="mdblist-result-meta">
-                          {l.movies > 0 ? `${l.movies} film${l.movies !== 1 ? 's' : ''}` : 'External list'}
+                          {l.movies > 0 ? `${l.movies} film${l.movies !== 1 ? 's' : ''}` : (l.external ? 'Waiting for MDBList to populate…' : '0 films')}
                           {l.user_name ? ` · by ${l.user_name}` : ''}
                           {l.likes > 0 ? ` · ♥ ${l.likes}` : ''}
                         </div>
@@ -336,12 +343,18 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                     </div>
                   </div>
 
-                  <div className="mdblist-preview-note">
-                    Choose <strong>Import Matched</strong> to only link your {preview.matchedCount} existing films, or <strong>Import &amp; Add All Missing</strong> to batch-add all {preview.totalInSource - preview.matchedCount} missing films into your catalog with posters &amp; ratings.
-                    {preview.ignoredSeriesCount > 0 && (
-                      <span> ({preview.ignoredSeriesCount} TV series entr{preview.ignoredSeriesCount === 1 ? 'y' : 'ies'} automatically ignored.)</span>
-                    )}
-                  </div>
+                  {preview.totalInSource === 0 && preview.external ? (
+                    <div className="mdblist-preview-note">
+                      MDBList is still populating this External List (usually takes up to an hour after first adding it). You can wait and preview again once the film count appears, or import it now and click <strong>↻ Sync List</strong> once ready.
+                    </div>
+                  ) : (
+                    <div className="mdblist-preview-note">
+                      Choose <strong>Import Matched</strong> to only link your {preview.matchedCount} existing films, or <strong>Import &amp; Add All Missing</strong> to batch-add all {preview.totalInSource - preview.matchedCount} missing films into your catalog with posters &amp; ratings.
+                      {preview.ignoredSeriesCount > 0 && (
+                        <span> ({preview.ignoredSeriesCount} TV series entr{preview.ignoredSeriesCount === 1 ? 'y' : 'ies'} automatically ignored.)</span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mdblist-preview-sample">
                     {preview.items.slice(0, 12).map((it, idx) => (
