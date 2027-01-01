@@ -949,8 +949,8 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
               </div>
             )}
 
-            {/* Progressive-Disclosure Film Details (Credits, Awards, Niche Scores, Country, Language, Studios, Box Office, Digital) */}
-            {(movie.awards || movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital || movie.rt_audience != null || movie.rogerebert_rating != null || movie.myanimelist_rating != null || movie.letterboxd_votes != null || movie.imdb_votes != null || (wikidata && (wikidata.cinematographers.length > 0 || wikidata.composers.length > 0 || wikidata.movements.length > 0 || wikidata.basedOn.length > 0 || wikidata.wins.length > 0 || wikidata.nominations.length > 0))) && (
+            {/* Progressive-Disclosure Film Details (Credits, Awards, Niche Scores, Country, Language, Studios, Box Office) */}
+            {(movie.awards || movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.rt_audience != null || movie.rogerebert_rating != null || movie.myanimelist_rating != null || movie.letterboxd_votes != null || movie.imdb_votes != null || (wikidata && (wikidata.cinematographers.length > 0 || wikidata.composers.length > 0 || wikidata.movements.length > 0 || wikidata.basedOn.length > 0 || wikidata.wins.length > 0 || wikidata.nominations.length > 0))) && (
               <div className="movie-details-accordion">
                 <button
                   type="button"
@@ -1144,14 +1144,6 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
                       {movie.rt_audience != null && (
                         <span className="movie-meta-chip" title="Rotten Tomatoes Audience (Popcornmeter)">
                           🍿 Audience {movie.rt_audience}%
-                        </span>
-                      )}
-                      {movie.released_digital && (
-                        <span
-                          className={`movie-meta-chip ${movie.released_digital <= new Date().toISOString().slice(0, 10) ? 'chip-digital-live' : 'chip-digital-soon'}`}
-                          title={`Digital release: ${movie.released_digital}`}
-                        >
-                          📺 Digital {movie.released_digital}
                         </span>
                       )}
                       {(movie.budget || movie.revenue) && (

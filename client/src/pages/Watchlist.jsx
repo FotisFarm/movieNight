@@ -418,31 +418,13 @@ export default function Watchlist({ voter }) {
                     {m.director} · {m.year || '?'}
                     {m.runtime ? ` · ${formatRuntime(m.runtime)}` : ''}
                   </div>
-                  {(() => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    const currentYear = new Date().getFullYear();
-                    const showDigital = m.released_digital && (m.released_digital > today || (parseInt(m.year, 10) >= currentYear - 1));
-                    const isLive = showDigital && m.released_digital <= today;
-                    const showGem = isHiddenGem(m);
-                    if (!showDigital && !showGem) return null;
-                    return (
-                      <div className="wl-extra-badges">
-                        {showDigital && (
-                          <span
-                            className={`wl-extra-badge ${isLive ? 'wl-digital-live' : 'wl-digital-soon'}`}
-                            title={`Digital release: ${m.released_digital}`}
-                          >
-                            {isLive ? '📺 On Digital' : `📅 Digital ${m.released_digital}`}
-                          </span>
-                        )}
-                        {showGem && (
-                          <span className="wl-extra-badge wl-hidden-gem" title="High-rated under-the-radar film">
-                            💎 Hidden Gem
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {isHiddenGem(m) && (
+                    <div className="wl-extra-badges">
+                      <span className="wl-extra-badge wl-hidden-gem" title="High-rated under-the-radar film">
+                        💎 Hidden Gem
+                      </span>
+                    </div>
+                  )}
                   {m.fairScore != null && (
                     <div className="wl-score">Fair avg: <strong className={scoreClass(m.fairScore)}>{fmt(m.fairScore)}</strong></div>
                   )}
