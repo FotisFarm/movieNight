@@ -439,23 +439,67 @@ const topListsCache = { data: null, cachedAt: 0 };
 const listItemsCache = new Map();
 const LIST_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
-function normalizeMdbListSummary(l) {
+function normalizeMdbListSummary(l, { isExternal = false } = {}) {
   if (!l || !l.id) return null;
   const mt = String(l.mediatype || '').toLowerCase().trim();
   if (mt === 'show' || mt === 'series' || mt === 'tv') return null;
   const movieCount = l.movies != null ? Number(l.movies) : Number(l.items ?? 0);
-  if (movieCount <= 0) return null;
+  if (!isExternal && movieCount <= 0) return null;
   return {
     id: Number(l.id),
-    name: String(l.name || '').trim(),
+    name: String(l.name || l.title || `List #${l.id}`).trim(),
     slug: l.slug || '',
     description: String(l.description || '').trim(),
     user_name: l.user_name || '',
     movies: movieCount,
     shows: Number(l.shows ?? 0),
     likes: Number(l.likes ?? 0),
-    dynamic: Boolean(l.dynamic),
+    dynamic: Boolean(l.dynamic || isExternal),
+    external: Boolean(isExternal || l.external),
+    url: l.url || '',
   };
+}
+
+async function fetchMdbListUserLists() {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', lists: [] };
+
+  const [ownRes, extRes] = await Promise.all([
+    mdblistRequest('GET', `/lists/user?apikey=${encodeURIComponent(apiKey)}`),
+    mdblistRequest('GET', `/external/lists/user?apikey=${encodeURIComponent(apiKey)}`),
+  ]);
+
+  if (ownRes.statusCode !== 200 && extRes.statusCode !== 200) {
+    return { ok: false, error: `MDBList returned HTTP ${ownRes.statusCode || extRes.statusCode || 0}`, lists: [] };
+  }
+
+  const byId = new Map();
+  if (ownRes.statusCode === 200 && Array.isArray(ownRes.json)) {
+    for (const raw of ownRes.json) {
+      const norm = normalizeMdbListSummary(raw, { isExternal: false });
+      if (norm) byId.set(norm.id, norm);
+    }
+  }
+  if (extRes.statusCode === 200 && Array.isArray(extRes.json)) {
+    for (const raw of extRes.json) {
+      const norm = normalizeMdbListSummary(raw, { isExternal: true });
+      if (norm && !byId.has(norm.id)) byId.set(norm.id, norm);
+    }
+  }
+
+  return { ok: true, lists: [...byId.values()] };
+}
+
+async function fetchMdbListListByUserSlug(username, slug) {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey || !username || !slug) return null;
+  const res = await mdblistRequest(
+    'GET',
+    `/lists/${encodeURIComponent(username)}/${encodeURIComponent(slug)}?apikey=${encodeURIComponent(apiKey)}`
+  );
+  if (res.statusCode !== 200 || !res.json) return null;
+  const raw = Array.isArray(res.json) ? res.json[0] : res.json;
+  return normalizeMdbListSummary(raw);
 }
 
 async function fetchMdbListTopLists() {
@@ -513,7 +557,7 @@ async function fetchMdbListListInfo(listId) {
   return normalizeMdbListSummary(raw);
 }
 
-async function fetchMdbListListItems(listId, { limit = 250, offset = 0 } = {}) {
+async function fetchMdbListListItems(listId, { limit = 250, offset = 0, fresh = false } = {}) {
   const apiKey = getMdbListApiKey();
   if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', items: [], ignoredSeriesCount: 0 };
   const id = parseInt(listId, 10);
@@ -521,16 +565,25 @@ async function fetchMdbListListItems(listId, { limit = 250, offset = 0 } = {}) {
 
   const cacheKey = `${id}:${limit}:${offset}`;
   const cached = listItemsCache.get(cacheKey);
-  if (cached && (Date.now() - cached.cachedAt < LIST_CACHE_TTL)) {
+  if (!fresh && cached && (Date.now() - cached.cachedAt < LIST_CACHE_TTL)) {
     return { ok: true, items: cached.items, ignoredSeriesCount: cached.ignoredSeriesCount || 0 };
   }
 
-  const res = await mdblistRequest(
+  let res = await mdblistRequest(
     'GET',
     `/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
   );
   if (res.statusCode !== 200 || !res.json) {
-    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
+    // Fallback for MDBList External Lists (e.g., synced Letterboxd lists)
+    const extRes = await mdblistRequest(
+      'GET',
+      `/external/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
+    );
+    if (extRes.statusCode === 200 && extRes.json) {
+      res = extRes;
+    } else {
+      return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [], ignoredSeriesCount: 0 };
+    }
   }
 
   const showsSkippedFromBucket = Array.isArray(res.json.shows) ? res.json.shows.length : 0;
@@ -596,6 +649,8 @@ module.exports = {
   extractMdbListMetadata,
   persistMdbListMetadata,
   fetchMdbListTopLists,
+  fetchMdbListUserLists,
+  fetchMdbListListByUserSlug,
   searchMdbListLists,
   fetchMdbListListInfo,
   fetchMdbListListItems,

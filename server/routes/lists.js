@@ -7,6 +7,8 @@ const { SANDBOX_MODE } = require('../config');
 const { getGroupWithMembers, getUserGroups } = require('../groupContext');
 const {
   fetchMdbListTopLists,
+  fetchMdbListUserLists,
+  fetchMdbListListByUserSlug,
   searchMdbListLists,
   fetchMdbListListInfo,
   fetchMdbListListItems,
@@ -417,8 +419,14 @@ async function bulkAddMissingMoviesToCatalogAndList(missingItems, listId, itemsT
   return { addedCount, linkedExistingCount, skippedSeriesCount };
 }
 
-// GET /api/lists/mdblist/browse?q=... — browse top or search curated movie lists on MDBList
+// GET /api/lists/mdblist/browse?q=...&mine=1 — browse user's own, top, or search curated movie lists on MDBList
 router.get('/mdblist/browse', ah(async (req, res) => {
+  if (req.query.mine === '1') {
+    const result = await fetchMdbListUserLists();
+    if (!result.ok) return res.status(502).json({ error: result.error || 'Could not load your MDBList lists' });
+    return res.json({ lists: result.lists });
+  }
+
   const q = String(req.query.q || '').trim();
   const parsedId = parseMdbListId(q);
   if (parsedId) {
@@ -426,6 +434,14 @@ router.get('/mdblist/browse', ah(async (req, res) => {
     if (info) return res.json({ lists: [info] });
     return res.json({ lists: [{ id: parsedId, name: `MDBList #${parsedId}`, description: '', user_name: '', movies: 1, likes: 0 }] });
   }
+
+  // Support pasting full mdblist.com/lists/{username}/{slug} URLs
+  const userSlugMatch = q.match(/mdblist\.com\/lists\/([^/?#]+)\/([^/?#]+)/i);
+  if (userSlugMatch) {
+    const info = await fetchMdbListListByUserSlug(userSlugMatch[1], userSlugMatch[2]);
+    if (info) return res.json({ lists: [info] });
+  }
+
   const result = q ? await searchMdbListLists(q) : await fetchMdbListTopLists();
   if (!result.ok) return res.status(502).json({ error: result.error || 'Could not reach MDBList' });
   res.json({ lists: result.lists });
@@ -529,6 +545,59 @@ router.get('/:key/mdblist-progress', ah(async (req, res) => {
   const cross = await crossReferenceMdbListItems(itemsRes.items, listGroup);
 
   res.json({
+    linked: true,
+    mdblist_id: list.mdblist_id,
+    totalInSource: cross.totalInSource,
+    matchedCount: cross.matchedCount,
+    watchedCount: cross.watchedCount,
+    ignoredSeriesCount: itemsRes.ignoredSeriesCount || 0,
+    missing: cross.items.filter(i => !i.inCatalog),
+  });
+}));
+
+// POST /api/lists/:key/sync-mdblist — dynamically refresh from MDBList & link newly matched catalog films
+router.post('/:key/sync-mdblist', ah(async (req, res) => {
+  const list = await findList(req.params.key);
+  if (!list) return res.status(404).json({ error: 'Not found' });
+  if (!await userCanAccessList(req, list)) return res.status(404).json({ error: 'Not found' });
+  if (SANDBOX_MODE && list.id < 1000000) {
+    return res.status(403).json({ error: 'Modifying production lists is disabled in sandbox mode.' });
+  }
+  if (!list.mdblist_id) return res.status(400).json({ error: 'This list is not linked to an MDBList source' });
+
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250, fresh: true });
+  if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
+
+  const listGroupId = getListGroupId(list);
+  const listGroup = (req.group?.id === listGroupId) ? req.group : await getGroupWithMembers(listGroupId);
+  const cross = await crossReferenceMdbListItems(itemsRes.items, listGroup);
+
+  const itemsTable = (SANDBOX_MODE && list.id >= 1000000) ? 'sandbox_list_items' : 'list_items';
+  const existingItemRows = await db.all(`SELECT movie_id FROM ${itemsTable} WHERE list_id = ?`, list.id);
+  const existingSet = new Set(existingItemRows.map(r => r.movie_id));
+
+  const newMatchedIds = [...new Set(
+    cross.items
+      .filter(i => i.inCatalog && i.localMovieId && !existingSet.has(i.localMovieId))
+      .map(i => i.localMovieId)
+  )];
+
+  if (newMatchedIds.length > 0) {
+    const lastPosRow = await db.get(`SELECT MAX(position) AS pos FROM ${itemsTable} WHERE list_id = ?`, list.id);
+    let nextPos = (lastPosRow?.pos ?? -1) + 1;
+    await db.transaction(async (tx) => {
+      for (const mid of newMatchedIds) {
+        await tx.run(
+          `INSERT OR IGNORE INTO ${itemsTable} (list_id, movie_id, position) VALUES (?, ?, ?)`,
+          list.id, mid, nextPos++
+        );
+      }
+    });
+  }
+
+  res.json({
+    ok: true,
+    linkedNewCount: newMatchedIds.length,
     linked: true,
     mdblist_id: list.mdblist_id,
     totalInSource: cross.totalInSource,

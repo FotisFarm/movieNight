@@ -128,6 +128,7 @@ function AddFilmBox({ existingIds, onAdd }) {
 }
 
 const MDBLIST_PRESETS = [
+  { label: '👤 My MDBList', q: '__MINE__' },
   { label: 'Popular', q: '' },
   { label: 'Sight & Sound', q: 'sight and sound' },
   { label: 'Criterion', q: 'criterion' },
@@ -154,7 +155,8 @@ function MdbListImportModal({ onClose, onImported, toast }) {
     setLoading(true);
     setError('');
     try {
-      const res = await api.browseMdbLists(q);
+      const isMine = q === '__MINE__';
+      const res = await api.browseMdbLists(isMine ? '' : q, { mine: isMine });
       setResults(res.lists || []);
     } catch (e) {
       setError(e.message || 'Could not load MDBList catalogs');
@@ -242,7 +244,7 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                     key={p.label}
                     type="button"
                     className={`mdblist-preset-chip${activePreset === p.q ? ' active' : ''}`}
-                    onClick={() => { setQuery(p.q); setActivePreset(p.q); runBrowse(p.q); }}
+                    onClick={() => { setQuery(p.q === '__MINE__' ? '' : p.q); setActivePreset(p.q); runBrowse(p.q); }}
                   >
                     {p.label}
                   </button>
@@ -254,7 +256,18 @@ function MdbListImportModal({ onClose, onImported, toast }) {
               ) : error ? (
                 <div className="lists-empty" style={{ padding: 24 }}>{error}</div>
               ) : results.length === 0 ? (
-                <div className="lists-empty" style={{ padding: 24 }}>No movie lists found for “{query}”.</div>
+                <div className="lists-empty" style={{ padding: 24 }}>
+                  {activePreset === '__MINE__' ? (
+                    <>
+                      No lists in your MDBList account yet.<br />
+                      <span style={{ fontSize: 12, color: 'var(--text3)' }}>
+                        On mdblist.com → <strong>External Lists</strong>, paste any public Letterboxd list URL (or create a dynamic list). Once synced, it will appear right here!
+                      </span>
+                    </>
+                  ) : (
+                    <>No movie lists found for “{query}”.</>
+                  )}
+                </div>
               ) : (
                 <div className="mdblist-results">
                   {results.map(l => (
@@ -265,9 +278,12 @@ function MdbListImportModal({ onClose, onImported, toast }) {
                       onClick={() => openPreview(l)}
                     >
                       <div className="mdblist-result-main">
-                        <div className="mdblist-result-title">{l.name}</div>
+                        <div className="mdblist-result-title">
+                          {l.name}
+                          {l.external && <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>External</span>}
+                        </div>
                         <div className="mdblist-result-meta">
-                          {l.movies} film{l.movies !== 1 ? 's' : ''}
+                          {l.movies > 0 ? `${l.movies} film${l.movies !== 1 ? 's' : ''}` : 'External list'}
                           {l.user_name ? ` · by ${l.user_name}` : ''}
                           {l.likes > 0 ? ` · ♥ ${l.likes}` : ''}
                         </div>
@@ -394,6 +410,7 @@ function ListDetail({ listKey, voter }) {
   const [missingFilter, setMissingFilter] = useState('');
   const [addingExtKey, setAddingExtKey] = useState(null);
   const [addingAllMissing, setAddingAllMissing] = useState(false);
+  const [syncingMdb, setSyncingMdb] = useState(false);
   const { sandboxMode, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const { toast, Toast } = useToast();
 
@@ -464,6 +481,26 @@ function ListDetail({ listKey, voter }) {
       toast(e.message || 'Could not mass-add missing films');
     } finally {
       setAddingAllMissing(false);
+    }
+  }
+
+  async function syncMdbListNow() {
+    if (syncingMdb || addingAllMissing || !list?.mdblist_id) return;
+    setSyncingMdb(true);
+    try {
+      const res = await api.syncListMdbList(list.id);
+      const fresh = await api.getList(list.id);
+      setList(fresh);
+      if (res?.linked) setMdbProgress(res);
+      toast(
+        res.linkedNewCount > 0
+          ? `Synced from MDBList · linked ${res.linkedNewCount} new film${res.linkedNewCount === 1 ? '' : 's'}`
+          : 'Synced from MDBList · list is up to date'
+      );
+    } catch (e) {
+      toast(e.message || 'Could not sync from MDBList');
+    } finally {
+      setSyncingMdb(false);
     }
   }
 
@@ -635,22 +672,35 @@ function ListDetail({ listKey, voter }) {
                 style={{ width: `${(watched / total) * 100}%` }}
               />
             </div>
-            {isLinked && mdbProgress.missing?.length > 0 && (
+            {isLinked && (
               <div className="mdblist-missing-wrap">
                 <div className="mdblist-missing-toolbar">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    disabled={addingAllMissing}
-                    onClick={() => setShowMissing(s => !s)}
-                  >
-                    {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films ▾`}
-                  </button>
                   {canModifyItems && (
                     <button
                       type="button"
+                      className="btn btn-ghost btn-xs"
+                      disabled={syncingMdb || addingAllMissing}
+                      onClick={syncMdbListNow}
+                      title="Fetch the latest items from MDBList and link any newly matched films"
+                    >
+                      {syncingMdb ? 'Syncing…' : '↻ Sync List'}
+                    </button>
+                  )}
+                  {mdbProgress.missing?.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      disabled={addingAllMissing}
+                      onClick={() => setShowMissing(s => !s)}
+                    >
+                      {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films ▾`}
+                    </button>
+                  )}
+                  {canModifyItems && mdbProgress.missing?.length > 0 && (
+                    <button
+                      type="button"
                       className="btn btn-primary btn-xs"
-                      disabled={addingAllMissing || Boolean(addingExtKey)}
+                      disabled={addingAllMissing || Boolean(addingExtKey) || syncingMdb}
                       onClick={addAllMissingFilms}
                       title="Batch-add all missing non-series films to your DB & this list"
                     >
@@ -660,7 +710,7 @@ function ListDetail({ listKey, voter }) {
                     </button>
                   )}
                 </div>
-                {showMissing && (
+                {showMissing && mdbProgress.missing?.length > 0 && (
                   <div className="mdblist-missing-drawer">
                     <input
                       className="input"

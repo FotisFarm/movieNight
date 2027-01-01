@@ -67,10 +67,17 @@ export const api = {
   addToList: (id, movieId) => request(`/lists/${id}/items`, { method: 'POST', body: { movie_id: movieId } }),
   removeFromList: (id, movieId) => request(`/lists/${id}/items/${movieId}`, { method: 'DELETE' }),
   reorderList: (id, order) => request(`/lists/${id}/items`, { method: 'PUT', body: { order } }),
-  browseMdbLists: (q = '') => request(`/lists/mdblist/browse${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  browseMdbLists: (q = '', { mine = false } = {}) => {
+    const params = new URLSearchParams();
+    if (mine) params.set('mine', '1');
+    else if (q) params.set('q', q);
+    const qs = params.toString();
+    return request(`/lists/mdblist/browse${qs ? `?${qs}` : ''}`);
+  },
   previewMdbList: (listId) => request(`/lists/mdblist/${encodeURIComponent(listId)}/preview`),
   importMdbList: (data) => request('/lists/mdblist/import', { method: 'POST', body: data }),
   getListMdbProgress: (key) => request(`/lists/${encodeURIComponent(key)}/mdblist-progress`),
+  syncListMdbList: (key) => request(`/lists/${encodeURIComponent(key)}/sync-mdblist`, { method: 'POST' }),
   addExternalToList: (key, data) => request(`/lists/${encodeURIComponent(key)}/add-external`, { method: 'POST', body: data }),
   addAllMissingToList: (key) => request(`/lists/${encodeURIComponent(key)}/add-all-missing`, { method: 'POST' }),
   askChat: (messages) => request('/chat', { method: 'POST', body: { messages } }),
