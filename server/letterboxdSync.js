@@ -8,9 +8,16 @@
 // - Admin monitorable: exposes real-time status and manual trigger endpoints.
 
 const db = require('./db');
-const { fetchLetterboxdRatingDetailed, DECOY_RATING } = require('./letterboxd');
+const {
+  fetchLetterboxdRatingDetailed,
+  fetchLetterboxdBatchFromMdbList,
+  getMdbListApiKey,
+  DECOY_RATING,
+} = require('./letterboxd');
 
 const DELAY_BETWEEN_REQUESTS_MS = 1500;
+const BATCH_CHUNK_SIZE = 100;
+const BATCH_DELAY_MS = 400;
 const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const CHECK_SCHEDULE_INTERVAL_MS = 60 * 60 * 1000; // Check hourly
 
@@ -49,6 +56,7 @@ function getSyncStatus() {
       delayMs: DELAY_BETWEEN_REQUESTS_MS,
       intervalHours: 24,
       autoSchedulerEnabled: process.env.ENABLE_LETTERBOXD_AUTO_SYNC === 'true',
+      provider: getMdbListApiKey() ? 'mdblist' : 'letterboxd-html',
     }
   };
 }
@@ -98,7 +106,8 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
     const movies = await db.all(query);
     const total = movies.length;
 
-    console.log(`[letterboxd-sync] Starting daily sync for ${total} movies (forceAll=${forceAll})`);
+    const useMdbListBatch = Boolean(getMdbListApiKey());
+    console.log(`[letterboxd-sync] Starting sync for ${total} movies (forceAll=${forceAll}, provider=${useMdbListBatch ? 'mdblist-batch' : 'letterboxd-html'})`);
 
     currentProgress = {
       current: 0,
@@ -107,30 +116,51 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
       percent: 0
     };
 
-    for (let i = 0; i < total; i++) {
-      if (abortRequested) {
-        console.log('[letterboxd-sync] Abort requested. Halting sync.');
-        lastRunInfo.status = 'aborted';
-        break;
-      }
+    if (useMdbListBatch) {
+      for (let start = 0; start < total; start += BATCH_CHUNK_SIZE) {
+        if (abortRequested) {
+          console.log('[letterboxd-sync] Abort requested. Halting sync.');
+          lastRunInfo.status = 'aborted';
+          break;
+        }
 
-      const movie = movies[i];
-      currentProgress.current = i + 1;
-      currentProgress.movieTitle = movie.title;
-      currentProgress.percent = total > 0 ? Math.round(((i + 1) / total) * 100) : 100;
+        const chunk = movies.slice(start, start + BATCH_CHUNK_SIZE);
+        currentProgress = {
+          current: Math.min(start + chunk.length, total),
+          total,
+          movieTitle: `Batch ${Math.floor(start / BATCH_CHUNK_SIZE) + 1} (${chunk[0]?.title}…)`,
+          percent: total > 0 ? Math.round((Math.min(start + chunk.length, total) / total) * 100) : 100,
+        };
 
-      try {
-        const res = await fetchLetterboxdRatingDetailed(movie.imdb_id);
-        const liveScore = res.status === 'ok' ? res.rating : null;
+        const batchRes = await fetchLetterboxdBatchFromMdbList(chunk.map(m => m.imdb_id));
+        if (!batchRes.ok) {
+          console.warn(`[letterboxd-sync] MDBList batch error (${batchRes.status}, HTTP ${batchRes.httpStatus || 0})`);
+          if (batchRes.status === 'rate_limited') {
+            lastRunInfo.errorsCount += chunk.length;
+            lastRunInfo.error = 'MDBList daily quota reached — resets at 02:00 EET';
+            break;
+          }
+          lastRunInfo.errorsCount += chunk.length;
+          continue;
+        }
 
-        if (liveScore != null) {
-          if (liveScore !== movie.letterboxd_rating) {
-            await db.run(
-              "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
-              liveScore, movie.id
-            );
-            lastRunInfo.updatedCount++;
-            console.log(`[letterboxd-sync] [${i + 1}/${total}] Updated "${movie.title}" (${movie.imdb_id}): ${movie.letterboxd_rating} -> ${liveScore}`);
+        for (const movie of chunk) {
+          const cleanImdb = String(movie.imdb_id || '').trim();
+          const entry = batchRes.map.get(cleanImdb);
+          if (entry && entry.rating != null) {
+            if (entry.rating !== movie.letterboxd_rating) {
+              await db.run(
+                "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
+                entry.rating, movie.id
+              );
+              lastRunInfo.updatedCount++;
+            } else {
+              await db.run(
+                "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
+                movie.id
+              );
+              lastRunInfo.skippedCount++;
+            }
           } else {
             await db.run(
               "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
@@ -138,22 +168,62 @@ async function runLetterboxdSync({ forceAll = false } = {}) {
             );
             lastRunInfo.skippedCount++;
           }
-        } else if (res.status === 'decoy') {
-          lastRunInfo.decoysBlocked++;
-        } else if (res.status === 'blocked') {
-          lastRunInfo.cloudflareBlocked++;
-        } else {
+          lastRunInfo.totalChecked++;
+        }
+
+        if (start + BATCH_CHUNK_SIZE < total && !abortRequested) {
+          await sleep(BATCH_DELAY_MS);
+        }
+      }
+    } else {
+      for (let i = 0; i < total; i++) {
+        if (abortRequested) {
+          console.log('[letterboxd-sync] Abort requested. Halting sync.');
+          lastRunInfo.status = 'aborted';
+          break;
+        }
+
+        const movie = movies[i];
+        currentProgress.current = i + 1;
+        currentProgress.movieTitle = movie.title;
+        currentProgress.percent = total > 0 ? Math.round(((i + 1) / total) * 100) : 100;
+
+        try {
+          const res = await fetchLetterboxdRatingDetailed(movie.imdb_id);
+          const liveScore = res.status === 'ok' ? res.rating : null;
+
+          if (liveScore != null) {
+            if (liveScore !== movie.letterboxd_rating) {
+              await db.run(
+                "UPDATE movies SET letterboxd_rating = ?, letterboxd_updated_at = datetime('now') WHERE id = ?",
+                liveScore, movie.id
+              );
+              lastRunInfo.updatedCount++;
+              console.log(`[letterboxd-sync] [${i + 1}/${total}] Updated "${movie.title}" (${movie.imdb_id}): ${movie.letterboxd_rating} -> ${liveScore}`);
+            } else {
+              await db.run(
+                "UPDATE movies SET letterboxd_updated_at = datetime('now') WHERE id = ?",
+                movie.id
+              );
+              lastRunInfo.skippedCount++;
+            }
+          } else if (res.status === 'decoy') {
+            lastRunInfo.decoysBlocked++;
+          } else if (res.status === 'blocked') {
+            lastRunInfo.cloudflareBlocked++;
+          } else {
+            lastRunInfo.errorsCount++;
+          }
+
+          lastRunInfo.totalChecked++;
+        } catch (err) {
+          console.warn(`[letterboxd-sync] Error on "${movie.title}":`, err.message);
           lastRunInfo.errorsCount++;
         }
 
-        lastRunInfo.totalChecked++;
-      } catch (err) {
-        console.warn(`[letterboxd-sync] Error on "${movie.title}":`, err.message);
-        lastRunInfo.errorsCount++;
-      }
-
-      if (i < total - 1 && !abortRequested) {
-        await sleep(DELAY_BETWEEN_REQUESTS_MS);
+        if (i < total - 1 && !abortRequested) {
+          await sleep(DELAY_BETWEEN_REQUESTS_MS);
+        }
       }
     }
 

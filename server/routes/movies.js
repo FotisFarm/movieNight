@@ -217,6 +217,28 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
 
   const result = await fetchLetterboxdRatingDetailed(movie.imdb_id);
 
+  if (result.status === 'rate_limited') {
+    return res.json({
+      ok: false,
+      status: 'rate_limited',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'MDBList daily API quota reached — resets at 02:00 EET.',
+    });
+  }
+
+  if (result.status === 'auth_error') {
+    return res.json({
+      ok: false,
+      status: 'auth_error',
+      letterboxd_rating: previousRating,
+      previous_rating: previousRating,
+      updated: false,
+      message: 'MDBList API key rejected — check server configuration.',
+    });
+  }
+
   if (result.status === 'decoy' || result.rating === DECOY_RATING) {
     return res.json({
       ok: false,
@@ -246,7 +268,7 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
       letterboxd_rating: previousRating,
       previous_rating: previousRating,
       updated: false,
-      message: 'No Letterboxd rating found for this IMDb ID.',
+      message: 'No Letterboxd rating found for this IMDb ID yet.',
     });
   }
 
@@ -257,7 +279,7 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
       letterboxd_rating: previousRating,
       previous_rating: previousRating,
       updated: false,
-      message: 'Could not reach Letterboxd right now — try again shortly.',
+      message: 'Could not reach rating service right now — try again shortly.',
     });
   }
 
@@ -284,6 +306,7 @@ router.post('/:id/sync-letterboxd', ah(async (req, res) => {
   res.json({
     ok: true,
     status: updated ? 'updated' : 'unchanged',
+    source: result.source || 'mdblist',
     letterboxd_rating: newRating,
     previous_rating: previousRating,
     updated,
