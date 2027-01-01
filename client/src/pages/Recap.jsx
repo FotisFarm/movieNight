@@ -6,7 +6,7 @@ import UserAvatar from '../components/UserAvatar';
 import MovieModal from '../components/MovieModal';
 import DirectorYearModal from '../components/DirectorYearModal';
 import { RECAP_PRESETS, getRecapLabel } from '../components/Header';
-import { countryFlag, countryName, formatMoney } from '../utils';
+import { countryFlag, countryName, formatMoney, formatVotes } from '../utils';
 import './Recap.css';
 
 export default function Recap({ voter, user }) {
@@ -1111,6 +1111,34 @@ export default function Recap({ voter, user }) {
                   <div className="recap-super-stat-row">
                     <span style={{ color: 'var(--text3)' }}>Worldwide Box Office</span>
                     <strong style={{ color: 'var(--gold)' }}>{formatMoney(data.groupStats.boxOfficeKing.revenue)}</strong>
+                  </div>
+                </div>
+              )}
+
+              {/* Most Obscure Favorite (MDBList popularity) */}
+              {data.groupStats.mostObscureFavorite && (
+                <div
+                  className="recap-super-card recap-clickable-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openMovieModal(data.groupStats.mostObscureFavorite.id)}
+                  onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openMovieModal(data.groupStats.mostObscureFavorite.id)}
+                  title="Open movie details"
+                >
+                  <div className="recap-super-tag blue">💎 Most Obscure Favorite</div>
+                  <div className="recap-super-title">
+                    {data.groupStats.mostObscureFavorite.title} ({data.groupStats.mostObscureFavorite.year || ''})
+                  </div>
+                  <div className="recap-super-meta">
+                    {data.groupStats.mostObscureFavorite.director} · Club Avg {data.groupStats.mostObscureFavorite.meanScore}/10
+                  </div>
+                  <div className="recap-super-stat-row">
+                    <span style={{ color: 'var(--text3)' }}>
+                      {data.groupStats.mostObscureFavorite.letterboxd_votes ? 'Letterboxd Votes' : 'IMDb Votes'}
+                    </span>
+                    <strong style={{ color: '#38bdf8' }}>
+                      {formatVotes(data.groupStats.mostObscureFavorite.letterboxd_votes || data.groupStats.mostObscureFavorite.imdb_votes)}
+                    </strong>
                   </div>
                 </div>
               )}

@@ -47,6 +47,8 @@ function formatMovieStat(m) {
     country: m.country || null,
     budget: m.budget ?? null,
     revenue: m.revenue ?? null,
+    letterboxd_votes: m.letterboxd_votes ?? null,
+    imdb_votes: m.imdb_votes ?? null,
     voterCount: m.voterCount,
     count: m.voterCount,
     meanScore: round(m.meanScore, 1),
@@ -369,6 +371,8 @@ router.get('/', async (req, res) => {
         country: m.country || null,
         budget: m.budget ?? null,
         revenue: m.revenue ?? null,
+        letterboxd_votes: m.letterboxd_votes ?? null,
+        imdb_votes: m.imdb_votes ?? null,
         voterCount: scores.length,
         meanScore: mean,
         boost,
@@ -619,6 +623,15 @@ router.get('/', async (req, res) => {
     const withBudget = movieStats.filter(m => m.budget && Number(m.budget) >= 50000).sort((a, b) => Number(a.budget) - Number(b.budget));
     const indieDarling = formatMovieStat(withBudget[0] || null);
 
+    // Most Obscure Favorite (highest-regarded >= 7.5 film with fewest votes)
+    const getPop = (m) => (m.letterboxd_votes && m.letterboxd_votes > 0)
+      ? Number(m.letterboxd_votes)
+      : ((m.imdb_votes && m.imdb_votes > 0) ? Number(m.imdb_votes) : null);
+    const obscureCandidates = movieStats
+      .filter(m => m.fairBoosted >= 7.5 && getPop(m) != null)
+      .sort((a, b) => getPop(a) - getPop(b) || b.fairBoosted - a.fairBoosted);
+    const mostObscureFavorite = formatMovieStat(obscureCandidates[0] || null);
+
     const countryMap = new Map();
     for (const ms of movieStats) {
       if (!ms.country) continue;
@@ -659,6 +672,7 @@ router.get('/', async (req, res) => {
         sprint,
         boxOfficeKing,
         indieDarling,
+        mostObscureFavorite,
         topCountries,
         topDirectors,
         topRatedDirectors,

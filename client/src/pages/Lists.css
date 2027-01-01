@@ -217,3 +217,316 @@
   margin-left: 6px;
   white-space: nowrap;
 }
+
+/* ── MDBList Canonical List Importer & Completion Tracker ── */
+.lists-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mdblist-import-modal {
+  max-width: 640px;
+  width: 95vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.mdblist-import-body {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mdblist-search-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.mdblist-search-bar .input {
+  flex: 1;
+}
+
+.mdblist-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mdblist-preset-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  cursor: pointer;
+}
+
+.mdblist-preset-chip:hover,
+.mdblist-preset-chip.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.mdblist-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mdblist-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.mdblist-result-row:hover {
+  border-color: var(--accent);
+}
+
+.mdblist-result-main {
+  min-width: 0;
+}
+
+.mdblist-result-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.mdblist-result-meta {
+  font-size: 11.5px;
+  color: var(--text3);
+  margin-top: 2px;
+}
+
+.mdblist-result-cta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.mdblist-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mdblist-preview-title-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mdblist-field-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+}
+
+.mdblist-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.list-detail-progress {
+  margin: 12px 0 4px;
+}
+
+.mdblist-progress-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text2);
+}
+
+.mdblist-progress-stats strong {
+  color: var(--text);
+}
+
+.mdblist-progress-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+
+.mdblist-progress-fill-catalog {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(168, 85, 247, 0.35);
+}
+
+.mdblist-progress-fill-watched {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--green);
+}
+
+.mdblist-preview-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text2);
+}
+
+.mdblist-preview-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+
+.mdblist-sample-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 4px;
+}
+
+.mdblist-sample-title {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdblist-sample-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mdblist-sample-badge.is-watched {
+  background: rgba(63, 185, 80, 0.14);
+  color: #3fb950;
+}
+
+.mdblist-sample-badge.is-catalog {
+  background: rgba(168, 85, 247, 0.16);
+  color: #c084fc;
+}
+
+.mdblist-sample-badge.is-missing {
+  background: var(--surface2);
+  color: var(--text3);
+}
+
+.mdblist-sample-more {
+  font-size: 11px;
+  color: var(--text3);
+  padding: 4px;
+}
+
+.mdblist-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mdblist-missing-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.mdblist-missing-drawer {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.mdblist-missing-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.mdblist-missing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.mdblist-missing-info {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mdblist-missing-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdblist-missing-year {
+  font-size: 11.5px;
+  color: var(--text3);
+  flex-shrink: 0;
+}
+
+.mdblist-missing-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mdblist-missing-imdb {
+  font-size: 11px;
+  color: var(--text2);
+  text-decoration: none;
+}
+
+.mdblist-missing-imdb:hover {
+  color: var(--gold);
+  text-decoration: underline;
+}

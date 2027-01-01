@@ -91,6 +91,9 @@ function extractMdbListMetadata(item, { isBatch = false } = {}) {
   const imdbRating = (imdbObj && typeof imdbObj.value === 'number' && !isNaN(imdbObj.value) && imdbObj.value > 0 && imdbObj.value <= 10)
     ? Math.round(imdbObj.value * 10) / 10
     : null;
+  const imdbVotes = (imdbObj && typeof imdbObj.votes === 'number' && !isNaN(imdbObj.votes) && imdbObj.votes > 0)
+    ? Math.round(imdbObj.votes)
+    : null;
 
   const rtObj = findRating('tomatoes');
   const rtCritics = (rtObj && typeof rtObj.value === 'number' && !isNaN(rtObj.value) && rtObj.value >= 0 && rtObj.value <= 100)
@@ -105,6 +108,19 @@ function extractMdbListMetadata(item, { isBatch = false } = {}) {
   const mcObj = findRating('metacritic');
   const metacritic = (mcObj && typeof mcObj.value === 'number' && !isNaN(mcObj.value) && mcObj.value >= 0 && mcObj.value <= 100)
     ? Math.round(mcObj.value)
+    : null;
+
+  const reObj = findRating('rogerebert');
+  const rogerEbertRating = (reObj && typeof reObj.value === 'number' && !isNaN(reObj.value) && reObj.value > 0 && reObj.value <= 4)
+    ? Math.round(reObj.value * 10) / 10
+    : null;
+  const rogerEbertUrl = (reObj && typeof reObj.url === 'string' && reObj.url.trim())
+    ? reObj.url.trim().slice(0, 160)
+    : null;
+
+  const malObj = findRating('myanimelist');
+  const malRating = (malObj && typeof malObj.value === 'number' && !isNaN(malObj.value) && malObj.value > 0 && malObj.value <= 10)
+    ? Math.round(malObj.value * 100) / 100
     : null;
 
   const mdblistScore = (typeof item.score_average === 'number' && !isNaN(item.score_average) && item.score_average > 0)
@@ -150,11 +166,15 @@ function extractMdbListMetadata(item, { isBatch = false } = {}) {
 
   return {
     letterboxd_rating: lb ? lb.rating : null,
-    letterboxd_votes: lb ? lb.votes : null,
+    letterboxd_votes: lb && lb.votes > 0 ? Math.round(lb.votes) : null,
     imdb_rating: imdbRating,
+    imdb_votes: imdbVotes,
     rt_critics: rtCritics,
     rt_audience: rtAudience,
     metacritic,
+    rogerebert_rating: rogerEbertRating,
+    rogerebert_url: rogerEbertUrl,
+    myanimelist_rating: malRating,
     mdblist_score: mdblistScore,
     country,
     language,
@@ -180,10 +200,15 @@ async function persistMdbListMetadata(db, movieId, meta, { stampTimestamp = true
   };
 
   add('letterboxd_rating', meta.letterboxd_rating);
+  add('letterboxd_votes', meta.letterboxd_votes);
   add('imdb_rating', meta.imdb_rating);
+  add('imdb_votes', meta.imdb_votes);
   add('rt_critics', meta.rt_critics);
   add('rt_audience', meta.rt_audience);
   add('metacritic', meta.metacritic);
+  add('rogerebert_rating', meta.rogerebert_rating);
+  add('rogerebert_url', meta.rogerebert_url);
+  add('myanimelist_rating', meta.myanimelist_rating);
   add('mdblist_score', meta.mdblist_score);
   add('country', meta.country);
   add('language', meta.language);
@@ -393,6 +418,131 @@ async function fetchLetterboxdRating(imdbId) {
   return result.rating;
 }
 
+// ── MDBList Curated Lists API helpers ──
+const topListsCache = { data: null, cachedAt: 0 };
+const listItemsCache = new Map();
+const LIST_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+
+function normalizeMdbListSummary(l) {
+  if (!l || !l.id) return null;
+  const movieCount = Number(l.movies ?? l.items ?? 0);
+  if (movieCount <= 0) return null;
+  return {
+    id: Number(l.id),
+    name: String(l.name || '').trim(),
+    slug: l.slug || '',
+    description: String(l.description || '').trim(),
+    user_name: l.user_name || '',
+    movies: movieCount,
+    likes: Number(l.likes ?? 0),
+    dynamic: Boolean(l.dynamic),
+  };
+}
+
+async function fetchMdbListTopLists() {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', lists: [] };
+
+  if (topListsCache.data && (Date.now() - topListsCache.cachedAt < LIST_CACHE_TTL)) {
+    return { ok: true, lists: topListsCache.data };
+  }
+
+  const res = await mdblistRequest('GET', `/lists/top?apikey=${encodeURIComponent(apiKey)}`);
+  if (res.statusCode !== 200 || !Array.isArray(res.json)) {
+    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, lists: [] };
+  }
+
+  const lists = res.json
+    .map(normalizeMdbListSummary)
+    .filter(Boolean)
+    .sort((a, b) => b.likes - a.likes);
+
+  topListsCache.data = lists;
+  topListsCache.cachedAt = Date.now();
+  return { ok: true, lists };
+}
+
+async function searchMdbListLists(query) {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', lists: [] };
+  const q = String(query || '').trim();
+  if (!q) return fetchMdbListTopLists();
+
+  const res = await mdblistRequest('GET', `/lists/search?query=${encodeURIComponent(q)}&apikey=${encodeURIComponent(apiKey)}`);
+  if (res.statusCode !== 200 || !Array.isArray(res.json)) {
+    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, lists: [] };
+  }
+
+  const lists = res.json
+    .map(normalizeMdbListSummary)
+    .filter(Boolean)
+    .sort((a, b) => b.likes - a.likes)
+    .slice(0, 40);
+
+  return { ok: true, lists };
+}
+
+async function fetchMdbListListInfo(listId) {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey) return null;
+  const id = parseInt(listId, 10);
+  if (!id) return null;
+
+  const res = await mdblistRequest('GET', `/lists/${id}?apikey=${encodeURIComponent(apiKey)}`);
+  if (res.statusCode !== 200 || !res.json) return null;
+  const raw = Array.isArray(res.json) ? res.json[0] : res.json;
+  return normalizeMdbListSummary(raw);
+}
+
+async function fetchMdbListListItems(listId, { limit = 250, offset = 0 } = {}) {
+  const apiKey = getMdbListApiKey();
+  if (!apiKey) return { ok: false, error: 'MDBLIST_API_KEY is not configured', items: [] };
+  const id = parseInt(listId, 10);
+  if (!id) return { ok: false, error: 'Invalid list ID', items: [] };
+
+  const cacheKey = `${id}:${limit}:${offset}`;
+  const cached = listItemsCache.get(cacheKey);
+  if (cached && (Date.now() - cached.cachedAt < LIST_CACHE_TTL)) {
+    return { ok: true, items: cached.items };
+  }
+
+  const res = await mdblistRequest(
+    'GET',
+    `/lists/${id}/items?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&apikey=${encodeURIComponent(apiKey)}`
+  );
+  if (res.statusCode !== 200 || !res.json) {
+    return { ok: false, error: `MDBList returned HTTP ${res.statusCode || 0}`, items: [] };
+  }
+
+  const rawMovies = Array.isArray(res.json.movies)
+    ? res.json.movies
+    : (Array.isArray(res.json) ? res.json.filter(x => x.mediatype === 'movie' || !x.mediatype) : []);
+
+  const seen = new Set();
+  const items = [];
+  for (const m of rawMovies) {
+    const imdb_id = String(m.imdb_id || m.ids?.imdb || '').trim() || null;
+    const tmdb_id = m.ids?.tmdb || m.id || null;
+    const title = String(m.title || '').trim();
+    if (!title) continue;
+    const dedupKey = imdb_id || `${title.toLowerCase()}:${m.release_year || ''}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    items.push({
+      imdb_id,
+      tmdb_id,
+      title,
+      year: m.release_year ? String(m.release_year) : '',
+      runtime: m.runtime || null,
+      country: m.country ? String(m.country).toUpperCase() : null,
+      rank: m.rank != null ? Number(m.rank) : (items.length + 1),
+    });
+  }
+
+  listItemsCache.set(cacheKey, { items, cachedAt: Date.now() });
+  return { ok: true, items };
+}
+
 module.exports = {
   fetchLetterboxdRating,
   fetchLetterboxdRatingDetailed,
@@ -400,6 +550,10 @@ module.exports = {
   extractMdbListLetterboxd,
   extractMdbListMetadata,
   persistMdbListMetadata,
+  fetchMdbListTopLists,
+  searchMdbListLists,
+  fetchMdbListListInfo,
+  fetchMdbListListItems,
   getMdbListApiKey,
   DECOY_RATING,
 };

@@ -4,6 +4,7 @@ const { rankBonus } = require('../scoring');
 const { lookupImdb, searchImdb, getImdbById, extractImdbId } = require('../omdb');
 const { findByImdbId, lookupPosterPath, lookupBackdropPath, lookupMediaPaths, getMovieDetails, lookupMovieRuntime, getMovieTrailer, getMovieWatchProviders, getMovieKeywords } = require('../tmdb');
 const { fetchLetterboxdRating, fetchLetterboxdRatingDetailed, persistMdbListMetadata, DECOY_RATING } = require('../letterboxd');
+const { fetchWikidataFilmDossier, fetchWikidataDirectorProfile } = require('../wikidata');
 const ah = require('../asyncHandler');
 const { enrichMovie, enrichMoviesBatch } = require('../enrich');
 
@@ -20,7 +21,7 @@ function isUserAdmin(req) {
 
 // GET /api/movies
 router.get('/', ah(async (req, res) => {
-  const { search, director, year, yearMin, yearMax, voter, voters, mn, watchlist, rated, minVoters, maxVoters, stream, provider, runtimeMin, runtimeMax, minLb, maxLb, keyword, country, studio, awards } = req.query;
+  const { search, director, year, yearMin, yearMax, voter, voters, mn, watchlist, rated, minVoters, maxVoters, stream, provider, runtimeMin, runtimeMax, minLb, maxLb, keyword, country, studio, awards, hiddenGems } = req.query;
 
   let query = 'SELECT * FROM movies WHERE 1=1';
   const params = [];
@@ -54,6 +55,9 @@ router.get('/', ah(async (req, res) => {
   }
   if (awards === '1') {
     query += " AND (movies.awards IS NOT NULL AND movies.awards != '')";
+  }
+  if (hiddenGems === '1') {
+    query += ' AND ((movies.letterboxd_votes IS NOT NULL AND movies.letterboxd_votes > 0 AND movies.letterboxd_votes < 50000) OR (movies.letterboxd_votes IS NULL AND movies.imdb_votes IS NOT NULL AND movies.imdb_votes > 0 AND movies.imdb_votes < 30000))';
   }
 
   const groupId = req.group?.id || 1;
@@ -160,114 +164,74 @@ router.get('/:id/trailer', ah(async (req, res) => {
   res.json({ trailer });
 }));
 
-// Wikidata named awards cache (24 hours TTL)
-const awardsCache = new Map();
-const AWARDS_CACHE_TTL = 24 * 60 * 60 * 1000;
-
-function awardPriority(label) {
-  const s = String(label || '').toLowerCase();
-  if (s.includes('academy award') || s.includes('oscar')) return 0;
-  if (s.includes('palme d') || s.includes('cannes') || s.includes('golden lion') || s.includes('venice') || s.includes('golden bear') || s.includes('berlin')) return 1;
-  if (s.includes('bafta')) return 2;
-  if (s.includes('golden globe')) return 3;
-  return 4;
-}
-
-function fetchWikidataAwards(imdbId) {
-  const cleanId = String(imdbId || '').trim();
-  if (!/^tt\d{5,}$/i.test(cleanId)) {
-    return Promise.resolve({ wins: [], nominations: [] });
+// Helper: enrich Wikidata series/follows/followedBy entries with local catalog movie IDs
+async function enrichWikidataSeriesLinks(dossier, currentMovieId) {
+  if (!dossier) return dossier;
+  const imdbSet = new Set();
+  if (dossier.follows?.imdb_id) imdbSet.add(dossier.follows.imdb_id);
+  if (dossier.followedBy?.imdb_id) imdbSet.add(dossier.followedBy.imdb_id);
+  for (const sm of (dossier.seriesMembers || [])) {
+    if (sm.imdb_id) imdbSet.add(sm.imdb_id);
   }
-  const https = require('https');
-  const sparql = `
-    SELECT ?type ?awardLabel ?year WHERE {
-      ?film wdt:P345 "${cleanId}" .
-      {
-        ?film p:P166 ?stmt .
-        ?stmt ps:P166 ?award .
-        OPTIONAL { ?stmt pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
-        BIND("win" AS ?type)
-      } UNION {
-        ?film p:P1411 ?stmt .
-        ?stmt ps:P1411 ?award .
-        OPTIONAL { ?stmt pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
-        BIND("nom" AS ?type)
-      }
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+
+  let byImdb = new Map();
+  if (imdbSet.size > 0) {
+    const ids = [...imdbSet];
+    const ph = ids.map(() => '?').join(',');
+    const rows = await db.all(`SELECT id, title, year, imdb_id FROM movies WHERE imdb_id IN (${ph})`, ...ids);
+    for (const r of rows) {
+      if (r.imdb_id) byImdb.set(String(r.imdb_id).trim(), r);
     }
-  `;
-  const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+  }
 
-  return new Promise((resolve) => {
-    const req = https.get(url, {
-      headers: {
-        'Accept': 'application/sparql-results+json',
-        'User-Agent': 'MovieNightsApp/1.0 (https://github.com/FotisFarm/movieNight)',
-      },
-    }, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume();
-        return resolve({ wins: [], nominations: [] });
-      }
-      let data = '';
-      res.on('data', c => { data += c; });
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(data);
-          const winMap = new Map();
-          const nomMap = new Map();
-          for (const b of (json?.results?.bindings || [])) {
-            const rawLabel = b.awardLabel?.value?.trim();
-            if (!rawLabel || /^Q\d+$/.test(rawLabel)) continue;
-            const year = b.year?.value || null;
-            const key = rawLabel.toLowerCase();
-            const entry = { label: rawLabel, year };
-            if (b.type?.value === 'win') {
-              if (!winMap.has(key) || (year && !winMap.get(key).year)) winMap.set(key, entry);
-            } else if (b.type?.value === 'nom') {
-              if (!nomMap.has(key) || (year && !nomMap.get(key).year)) nomMap.set(key, entry);
-            }
-          }
+  const attachLocal = (item) => {
+    if (!item) return null;
+    const local = item.imdb_id ? byImdb.get(String(item.imdb_id).trim()) : null;
+    return {
+      ...item,
+      localMovieId: local ? local.id : null,
+      isCurrent: local ? local.id === currentMovieId : false,
+    };
+  };
 
-          // Remove won awards from nominations list to avoid duplicates
-          for (const k of winMap.keys()) nomMap.delete(k);
-
-          const sortFn = (a, b) => awardPriority(a.label) - awardPriority(b.label) || a.label.localeCompare(b.label);
-          const fmt = (x) => (x.year ? `${x.label} (${x.year})` : x.label);
-
-          const wins = [...winMap.values()].sort(sortFn).map(fmt);
-          const nominations = [...nomMap.values()].sort(sortFn).map(fmt);
-          resolve({ wins, nominations });
-        } catch (_) {
-          resolve({ wins: [], nominations: [] });
-        }
-      });
-    });
-    req.on('error', () => resolve({ wins: [], nominations: [] }));
-    req.setTimeout(9000, () => {
-      req.destroy();
-      resolve({ wins: [], nominations: [] });
-    });
-  });
+  return {
+    ...dossier,
+    follows: attachLocal(dossier.follows),
+    followedBy: attachLocal(dossier.followedBy),
+    seriesMembers: (dossier.seriesMembers || []).map(attachLocal),
+  };
 }
 
-// GET /api/movies/:id/awards — lazily fetch named wins & nominations from Wikidata
-router.get('/:id/awards', ah(async (req, res) => {
+// GET /api/movies/:id/wikidata — unified Wikidata dossier (awards, credits, movement, basedOn, series)
+router.get('/:id/wikidata', ah(async (req, res) => {
   const movieId = parseInt(req.params.id, 10);
   if (!movieId) return res.status(400).json({ error: 'Invalid movie ID' });
 
-  const cached = awardsCache.get(movieId);
-  if (cached && (Date.now() - cached.cachedAt < AWARDS_CACHE_TTL)) {
-    return res.json({ wins: cached.wins, nominations: cached.nominations, source: 'wikidata' });
+  const movie = await db.get('SELECT id, imdb_id FROM movies WHERE id = ?', movieId);
+  if (!movie) return res.status(404).json({ error: 'Movie not found' });
+  if (!movie.imdb_id) {
+    return res.json({
+      wins: [], nominations: [], cinematographers: [], composers: [], movements: [],
+      basedOn: [], series: null, follows: null, followedBy: null, seriesMembers: [], source: 'wikidata',
+    });
   }
+
+  const raw = await fetchWikidataFilmDossier(movie.imdb_id);
+  const enriched = await enrichWikidataSeriesLinks(raw, movieId);
+  res.json({ ...enriched, source: 'wikidata' });
+}));
+
+// GET /api/movies/:id/awards — backwards-compatible subset of Wikidata dossier
+router.get('/:id/awards', ah(async (req, res) => {
+  const movieId = parseInt(req.params.id, 10);
+  if (!movieId) return res.status(400).json({ error: 'Invalid movie ID' });
 
   const movie = await db.get('SELECT id, imdb_id FROM movies WHERE id = ?', movieId);
   if (!movie) return res.status(404).json({ error: 'Movie not found' });
   if (!movie.imdb_id) return res.json({ wins: [], nominations: [], source: 'wikidata' });
 
-  const result = await fetchWikidataAwards(movie.imdb_id);
-  awardsCache.set(movieId, { ...result, cachedAt: Date.now() });
-  res.json({ ...result, source: 'wikidata' });
+  const raw = await fetchWikidataFilmDossier(movie.imdb_id);
+  res.json({ wins: raw.wins || [], nominations: raw.nominations || [], source: 'wikidata' });
 }));
 
 // Watch providers in-memory cache (24 hours TTL, 5 mins if LB rating was null)
@@ -508,6 +472,53 @@ router.post('/:id/watchlist-vote', ah(async (req, res) => {
 router.get('/directors', ah(async (_req, res) => {
   const rows = await db.all("SELECT DISTINCT director FROM movies WHERE director != '' ORDER BY director COLLATE NOCASE");
   res.json(rows.map(r => r.director));
+}));
+
+// GET /api/movies/director-profile?name=... — Wikidata bio + notable unseen films
+router.get('/director-profile', ah(async (req, res) => {
+  const name = String(req.query.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'name is required' });
+
+  const sample = await db.get(
+    "SELECT id, imdb_id FROM movies WHERE director = ? AND imdb_id IS NOT NULL AND imdb_id != '' LIMIT 1",
+    name
+  );
+  if (!sample?.imdb_id) {
+    return res.json({ found: false, name, countries: [], born: null, died: null, movements: [], awards: [], totalFilms: 0, inCatalogCount: 0, missingFilms: [] });
+  }
+
+  const profile = await fetchWikidataDirectorProfile(sample.imdb_id, name);
+  if (!profile) {
+    return res.json({ found: false, name, countries: [], born: null, died: null, movements: [], awards: [], totalFilms: 0, inCatalogCount: 0, missingFilms: [] });
+  }
+
+  const localRows = await db.all('SELECT id, title, year, imdb_id FROM movies WHERE imdb_id IS NOT NULL OR director = ?', name);
+  const localImdbs = new Set(localRows.map(r => String(r.imdb_id || '').trim()).filter(Boolean));
+  const localTitleKeys = new Set(localRows.map(r => `${String(r.title || '').trim().toLowerCase()}:${String(r.year || '').trim()}`));
+
+  let inCatalogCount = 0;
+  const missingFilms = [];
+  for (const f of (profile.films || [])) {
+    const tKey = `${String(f.title || '').trim().toLowerCase()}:${String(f.year || '').trim()}`;
+    if (localImdbs.has(f.imdb_id) || localTitleKeys.has(tKey)) {
+      inCatalogCount++;
+    } else {
+      missingFilms.push(f);
+    }
+  }
+
+  res.json({
+    found: true,
+    name: profile.name || name,
+    countries: profile.countries || [],
+    born: profile.born || null,
+    died: profile.died || null,
+    movements: profile.movements || [],
+    awards: profile.awards || [],
+    totalFilms: (profile.films || []).length,
+    inCatalogCount,
+    missingFilms: missingFilms.slice(0, 40),
+  });
 }));
 
 // GET /api/movies/countries — distinct populated ISO country codes with film counts
@@ -835,12 +846,16 @@ router.post('/', ah(async (req, res) => {
     } catch (_) { /* best effort */ }
 
     let letterboxdRating = null;
+    let mdbMeta = null;
     if (imdb?.imdbId) {
       try {
-        letterboxdRating = await fetchLetterboxdRating(imdb.imdbId);
+        const lbDetailed = await fetchLetterboxdRatingDetailed(imdb.imdbId);
+        letterboxdRating = lbDetailed?.rating ?? null;
+        mdbMeta = lbDetailed?.metadata ?? null;
       } catch (_) { /* best effort */ }
     }
 
+    const finalDirector = director.trim() || imdb?.director || '';
     let streamGr = null;
     try {
       const providersResult = await getMovieWatchProviders(imdb?.imdbId, title.trim(), year.trim(), 'GR');
@@ -860,13 +875,18 @@ router.post('/', ah(async (req, res) => {
       }
     } catch (_) { /* best effort */ }
 
-    if (imdb?.imdbId || runtime || posterPath || backdropPath || letterboxdRating != null || streamGr || (movieKeywords && movieKeywords.length > 0)) {
-      await db.run(`UPDATE ${targetTable} SET imdb_id = ?, imdb_rating = ?, letterboxd_rating = ?, poster_path = ?, backdrop_path = ?, runtime = ?, stream_gr = ?, keywords = ? WHERE id = ?`,
-        imdb?.imdbId ?? null, imdb?.imdbRating ?? null, letterboxdRating ?? null, posterPath ?? null, backdropPath ?? null, runtime ?? null, streamGr ?? null, movieKeywords.length ? JSON.stringify(movieKeywords) : null, lastInsertRowid);
+    if (imdb?.imdbId || finalDirector !== director.trim() || runtime || posterPath || backdropPath || letterboxdRating != null || streamGr || (movieKeywords && movieKeywords.length > 0)) {
+      await db.run(`UPDATE ${targetTable} SET director = ?, imdb_id = ?, imdb_rating = ?, letterboxd_rating = ?, poster_path = ?, backdrop_path = ?, runtime = ?, stream_gr = ?, keywords = ? WHERE id = ?`,
+        finalDirector, imdb?.imdbId ?? null, imdb?.imdbRating ?? null, letterboxdRating ?? null, posterPath ?? null, backdropPath ?? null, runtime ?? null, streamGr ?? null, movieKeywords.length ? JSON.stringify(movieKeywords) : null, lastInsertRowid);
       if (movieKeywords.length > 0) {
         await db.saveMovieKeywords(lastInsertRowid, movieKeywords);
         invalidateKeywordsCache();
       }
+    }
+    if (mdbMeta && !SANDBOX_MODE) {
+      try {
+        await persistMdbListMetadata(db, lastInsertRowid, mdbMeta, { stampTimestamp: true });
+      } catch (_) {}
     }
   } catch (_) { /* film is still added even if metadata lookup is unavailable */ }
 

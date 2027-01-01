@@ -13,10 +13,45 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
   const [loading, setLoading]   = useState(true);
   const [movieId, setMovieId]   = useState(null);
   const [allMovies, setAllMovies] = useState([]);
+  const [dirProfile, setDirProfile] = useState(null);
+  const [showMissing, setShowMissing] = useState(false);
+  const [addingImdb, setAddingImdb] = useState(null);
+  const [addedImdbs, setAddedImdbs] = useState(() => new Set());
 
   useEffect(() => {
     api.getMovies({}).then(setAllMovies);
   }, [includeGuests]);
+
+  useEffect(() => {
+    setDirProfile(null);
+    setShowMissing(false);
+    setAddedImdbs(new Set());
+    if (type !== 'director' || !value) return;
+    let active = true;
+    api.getDirectorProfile(value)
+      .then(p => { if (active && p?.found) setDirProfile(p); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [type, value]);
+
+  async function handleAddMissingToWatchlist(film) {
+    if (!film || addingImdb) return;
+    const key = film.imdb_id || film.title;
+    setAddingImdb(key);
+    try {
+      await api.createMovie({
+        title: film.title,
+        year: film.year || '',
+        director: value,
+        imdb_id: film.imdb_id || undefined,
+        watchlist: true,
+      });
+      setAddedImdbs(prev => new Set(prev).add(key));
+    } catch (_) {}
+    finally {
+      setAddingImdb(null);
+    }
+  }
 
   const rankMap = useRankMap(allMovies);
 
@@ -119,6 +154,30 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
         </div>
 
         <div className="dy-body">
+          {type === 'director' && dirProfile && (
+            <div className="dy-director-bio">
+              <div className="dy-director-meta">
+                {dirProfile.countries?.length > 0 && <span>🌍 {dirProfile.countries.join(', ')}</span>}
+                {(dirProfile.born || dirProfile.died) && (
+                  <span>📅 {dirProfile.born || '?'}–{dirProfile.died || 'present'}</span>
+                )}
+                {dirProfile.movements?.length > 0 && <span>🎨 {dirProfile.movements.join(', ')}</span>}
+                {dirProfile.totalFilms > 0 && (
+                  <span className="dy-dir-coverage">
+                    🎞️ {dirProfile.inCatalogCount} of {dirProfile.totalFilms} films in catalog
+                  </span>
+                )}
+              </div>
+              {dirProfile.awards?.length > 0 && (
+                <div className="dy-director-awards">
+                  {dirProfile.awards.slice(0, 3).map((aw, idx) => (
+                    <span key={idx} className="dy-dir-award-pill">🏆 {aw}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {loading ? (
             <div className="spinner" style={{ margin: '40px auto' }} />
           ) : films.length === 0 ? (
@@ -138,6 +197,57 @@ export default function DirectorYearModal({ type, value, scoreKey = 'fairBoosted
                   onClick={() => setMovieId(f.id)}
                 />
               ))}
+            </div>
+          )}
+
+          {type === 'director' && dirProfile?.missingFilms?.length > 0 && (
+            <div className="dy-missing-section">
+              <button
+                type="button"
+                className="dy-missing-toggle"
+                onClick={() => setShowMissing(s => !s)}
+                aria-expanded={showMissing}
+              >
+                <span>🎬 Notable Unseen / Missing Films ({dirProfile.missingFilms.length})</span>
+                <span>{showMissing ? '▴' : '▾'}</span>
+              </button>
+              {showMissing && (
+                <div className="dy-missing-list">
+                  {dirProfile.missingFilms.map(f => {
+                    const key = f.imdb_id || f.title;
+                    const added = addedImdbs.has(key);
+                    const busy = addingImdb === key;
+                    return (
+                      <div key={key} className="dy-missing-row">
+                        <div className="dy-missing-info">
+                          <span className="dy-missing-title">{f.title}</span>
+                          {f.year && <span className="dy-missing-year">{f.year}</span>}
+                        </div>
+                        <div className="dy-missing-actions">
+                          {f.imdb_id && (
+                            <a
+                              href={`https://www.imdb.com/title/${f.imdb_id}/`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="dy-missing-imdb"
+                            >
+                              IMDb ↗
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            className={`btn btn-xs ${added ? 'btn-ghost' : 'btn-primary'}`}
+                            disabled={added || busy}
+                            onClick={() => handleAddMissingToWatchlist(f)}
+                          >
+                            {added ? '✓ Watchlist' : busy ? 'Adding…' : '+ Watchlist'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

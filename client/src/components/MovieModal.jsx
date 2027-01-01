@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, parseAwards } from '../utils';
+import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, formatVotes, getMoviePopularity, isHiddenGem, parseAwards } from '../utils';
 import ReorderTop10Dialog from './ReorderTop10Dialog';
 import LetterboxdPill from './LetterboxdPill';
 import TrailerModal from './TrailerModal';
@@ -38,7 +38,28 @@ function rankClass(r) {
   return 'score-high';
 }
 
-export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankData, onMovieUpdated }) {
+export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onDeleted, rankData, onMovieUpdated }) {
+  const [movieId, setMovieId] = useState(propMovieId);
+  const [navStack, setNavStack] = useState([]);
+  useEffect(() => {
+    setMovieId(propMovieId);
+    setNavStack([]);
+  }, [propMovieId]);
+
+  function navigateToSiblingMovie(targetId) {
+    if (!targetId || targetId === movieId) return;
+    setNavStack(s => [...s, { id: movieId, title: movie?.title || 'Previous' }]);
+    setMovieId(targetId);
+  }
+
+  function navigateBackSibling() {
+    setNavStack(s => {
+      if (s.length === 0) return s;
+      const prev = s[s.length - 1];
+      setMovieId(prev.id);
+      return s.slice(0, -1);
+    });
+  }
   const { voters: configVoters, guestVoters = [], includeGuests = false, groupSize, sandboxMode, activeGroup, isAdmin: configIsAdmin, isSiteAdmin, isGroupAdmin: configIsGroupAdmin } = useAppConfig();
   const currentVoter = sessionStorage.getItem('voter');
   const isGroupAdmin = Boolean(configIsGroupAdmin || activeGroup?.members?.some(m => (m.displayName === currentVoter || m.username === currentVoter) && m.role === 'admin'));
@@ -114,8 +135,8 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   const [newKeyword, setNewKeyword] = useState('');
   const [showKeywords, setShowKeywords] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [wikidataAwards, setWikidataAwards] = useState(null);
-  const [awardsLoading, setAwardsLoading] = useState(false);
+  const [wikidata, setWikidata] = useState(null);
+  const [wikidataLoading, setWikidataLoading] = useState(false);
   const [showAllAwards, setShowAllAwards] = useState(false);
   const [lbSyncing, setLbSyncing] = useState(false);
   const [lbSyncFeedback, setLbSyncFeedback] = useState(null);
@@ -132,7 +153,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
   }, [movie]);
 
   const lastFetchedProvidersIdRef = useRef(null);
-  const lastFetchedAwardsIdRef = useRef(null);
+  const lastFetchedWikidataIdRef = useRef(null);
   const activeMovieIdRef = useRef(movieId);
   activeMovieIdRef.current = movieId;
   const mountedRef = useRef(true);
@@ -149,11 +170,11 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     setProviders(null);
     setProvidersLoading(false);
     lastFetchedProvidersIdRef.current = null;
-    lastFetchedAwardsIdRef.current = null;
+    lastFetchedWikidataIdRef.current = null;
     setShowKeywords(false);
     setShowDetails(false);
-    setWikidataAwards(null);
-    setAwardsLoading(false);
+    setWikidata(null);
+    setWikidataLoading(false);
     setShowAllAwards(false);
     setLbSyncing(false);
     setLbSyncFeedback(null);
@@ -163,33 +184,44 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
     }
   }, [movieId]);
 
-  // Lazily fetch named wins & nominations from Wikidata only when Film Details is opened
+  // Fetch unified Wikidata dossier lazily when modal loads (powers Series strip directly in modal + credits/awards in Details)
   useEffect(() => {
-    if (!showDetails || !movieId || !movie?.imdb_id) return;
-    if (lastFetchedAwardsIdRef.current === movieId) return;
-    lastFetchedAwardsIdRef.current = movieId;
+    if (!movieId || !movie?.imdb_id) return;
+    if (lastFetchedWikidataIdRef.current === movieId) return;
+    lastFetchedWikidataIdRef.current = movieId;
 
     const reqMovieId = movieId;
-    setAwardsLoading(true);
-    api.getMovieAwards(reqMovieId)
+    setWikidataLoading(true);
+    api.getMovieWikidata(reqMovieId)
       .then(res => {
         if (!mountedRef.current || activeMovieIdRef.current !== reqMovieId) return;
-        setWikidataAwards({
+        setWikidata({
           wins: Array.isArray(res?.wins) ? res.wins : [],
           nominations: Array.isArray(res?.nominations) ? res.nominations : [],
+          cinematographers: Array.isArray(res?.cinematographers) ? res.cinematographers : [],
+          composers: Array.isArray(res?.composers) ? res.composers : [],
+          movements: Array.isArray(res?.movements) ? res.movements : [],
+          basedOn: Array.isArray(res?.basedOn) ? res.basedOn : [],
+          series: res?.series || null,
+          follows: res?.follows || null,
+          followedBy: res?.followedBy || null,
+          seriesMembers: Array.isArray(res?.seriesMembers) ? res.seriesMembers : [],
         });
       })
       .catch(() => {
         if (mountedRef.current && activeMovieIdRef.current === reqMovieId) {
-          setWikidataAwards({ wins: [], nominations: [] });
+          setWikidata({
+            wins: [], nominations: [], cinematographers: [], composers: [],
+            movements: [], basedOn: [], series: null, follows: null, followedBy: null, seriesMembers: [],
+          });
         }
       })
       .finally(() => {
         if (mountedRef.current && activeMovieIdRef.current === reqMovieId) {
-          setAwardsLoading(false);
+          setWikidataLoading(false);
         }
       });
-  }, [showDetails, movieId, movie?.imdb_id]);
+  }, [movieId, movie?.imdb_id]);
 
   async function handleSyncLetterboxd(e) {
     if (e) e.stopPropagation();
@@ -209,7 +241,9 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
         }
         if (res.metadata) {
           const metaKeys = [
-            'imdb_rating', 'rt_critics', 'rt_audience', 'metacritic', 'mdblist_score',
+            'imdb_rating', 'imdb_votes', 'letterboxd_votes',
+            'rt_critics', 'rt_audience', 'metacritic', 'mdblist_score',
+            'rogerebert_rating', 'rogerebert_url', 'myanimelist_rating',
             'country', 'language', 'awards', 'budget', 'revenue', 'studios',
             'released_digital', 'certification',
           ];
@@ -617,6 +651,16 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
               </div>
             ) : (
               <>
+                {navStack.length > 0 && (
+                  <button
+                    type="button"
+                    className="series-back-btn"
+                    onClick={navigateBackSibling}
+                    title={`Return to ${navStack[navStack.length - 1].title}`}
+                  >
+                    ← Back to {navStack[navStack.length - 1].title}
+                  </button>
+                )}
                 <div className="modal-title">{editTitle}</div>
                 <div className="modal-sub">
                   {editDirector}
@@ -819,8 +863,94 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
               </div>
             )}
 
-            {/* Progressive-Disclosure Film Details (Awards, Country, Language, Studios, Box Office, Digital) */}
-            {(movie.awards || movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital || movie.rt_audience != null) && (
+            {/* Part of Series / Trilogy Strip — directly in modal (Wikidata) */}
+            {wikidata && (wikidata.series || wikidata.follows || wikidata.followedBy || wikidata.seriesMembers.length > 1) && (
+              <div className="movie-series-strip">
+                <div className="movie-series-header">
+                  <span>🎞️ {wikidata.series ? `Part of ${wikidata.series}` : 'Film Series'}</span>
+                </div>
+                {wikidata.seriesMembers.length > 1 ? (
+                  <div className="movie-series-pills">
+                    {wikidata.seriesMembers.map((sm) => {
+                      const isCurr = sm.isCurrent || (sm.localMovieId && sm.localMovieId === movieId);
+                      const shortLabel = `${sm.title}${sm.year ? ` (${sm.year})` : ''}`;
+                      if (isCurr) {
+                        return (
+                          <span key={sm.imdb_id || sm.title} className="series-pill series-pill-current" title="Currently viewing">
+                            {shortLabel}
+                          </span>
+                        );
+                      }
+                      if (sm.localMovieId) {
+                        return (
+                          <button
+                            key={sm.imdb_id || sm.title}
+                            type="button"
+                            className="series-pill series-pill-local"
+                            onClick={() => navigateToSiblingMovie(sm.localMovieId)}
+                            title={`Open ${sm.title} in catalog`}
+                          >
+                            {shortLabel} ↗
+                          </button>
+                        );
+                      }
+                      return sm.imdb_id ? (
+                        <a
+                          key={sm.imdb_id}
+                          href={`https://www.imdb.com/title/${sm.imdb_id}/`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="series-pill series-pill-external"
+                          title="Not in catalog yet — view on IMDb"
+                        >
+                          {shortLabel}
+                        </a>
+                      ) : (
+                        <span key={sm.title} className="series-pill series-pill-external">
+                          {shortLabel}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="movie-series-pills">
+                    {wikidata.follows && (
+                      wikidata.follows.localMovieId ? (
+                        <button
+                          type="button"
+                          className="series-pill series-pill-local"
+                          onClick={() => navigateToSiblingMovie(wikidata.follows.localMovieId)}
+                        >
+                          ← Prev: {wikidata.follows.title}{wikidata.follows.year ? ` (${wikidata.follows.year})` : ''}
+                        </button>
+                      ) : (
+                        <span className="series-pill series-pill-external">
+                          ← Prev: {wikidata.follows.title}{wikidata.follows.year ? ` (${wikidata.follows.year})` : ''}
+                        </span>
+                      )
+                    )}
+                    {wikidata.followedBy && (
+                      wikidata.followedBy.localMovieId ? (
+                        <button
+                          type="button"
+                          className="series-pill series-pill-local"
+                          onClick={() => navigateToSiblingMovie(wikidata.followedBy.localMovieId)}
+                        >
+                          Next: {wikidata.followedBy.title}{wikidata.followedBy.year ? ` (${wikidata.followedBy.year})` : ''} →
+                        </button>
+                      ) : (
+                        <span className="series-pill series-pill-external">
+                          Next: {wikidata.followedBy.title}{wikidata.followedBy.year ? ` (${wikidata.followedBy.year})` : ''} →
+                        </span>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Progressive-Disclosure Film Details (Credits, Awards, Niche Scores, Country, Language, Studios, Box Office, Digital) */}
+            {(movie.awards || movie.country || movie.language || (Array.isArray(movie.studios) && movie.studios.length > 0) || movie.budget || movie.revenue || movie.released_digital || movie.rt_audience != null || movie.rogerebert_rating != null || movie.myanimelist_rating != null || movie.letterboxd_votes != null || movie.imdb_votes != null || (wikidata && (wikidata.cinematographers.length > 0 || wikidata.composers.length > 0 || wikidata.movements.length > 0 || wikidata.basedOn.length > 0 || wikidata.wins.length > 0 || wikidata.nominations.length > 0))) && (
               <div className="movie-details-accordion">
                 <button
                   type="button"
@@ -834,6 +964,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                       {[
                         movie.country ? countryFlag(movie.country) : null,
                         movie.awards ? '🏆' : null,
+                        isHiddenGem(movie) ? '💎' : null,
                         movie.revenue ? formatMoney(movie.revenue) : null,
                       ].filter(Boolean).join(' · ')}
                     </span>
@@ -843,6 +974,38 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
 
                 {showDetails && (
                   <div className="movie-details-body">
+                    {/* Cinephile Credits & Origins (Wikidata) */}
+                    {wikidata && (wikidata.cinematographers.length > 0 || wikidata.composers.length > 0 || wikidata.movements.length > 0 || wikidata.basedOn.length > 0) && (
+                      <div className="movie-wikidata-credits">
+                        {wikidata.cinematographers.length > 0 && (
+                          <div className="wd-credit-row">
+                            <span className="wd-credit-lbl">🎥 Cinematography</span>
+                            <span className="wd-credit-val">{wikidata.cinematographers.join(', ')}</span>
+                          </div>
+                        )}
+                        {wikidata.composers.length > 0 && (
+                          <div className="wd-credit-row">
+                            <span className="wd-credit-lbl">🎼 Music</span>
+                            <span className="wd-credit-val">{wikidata.composers.join(', ')}</span>
+                          </div>
+                        )}
+                        {wikidata.movements.length > 0 && (
+                          <div className="wd-credit-row">
+                            <span className="wd-credit-lbl">🎨 Movement</span>
+                            <span className="wd-credit-val">{wikidata.movements.join(', ')}</span>
+                          </div>
+                        )}
+                        {wikidata.basedOn.length > 0 && (
+                          <div className="wd-credit-row">
+                            <span className="wd-credit-lbl">📖 Based on</span>
+                            <span className="wd-credit-val">
+                              {wikidata.basedOn.map(b => b.authors?.length ? `${b.title} (${b.authors.join(', ')})` : b.title).join('; ')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {movie.awards && (() => {
                       const parsed = parseAwards(movie.awards);
                       if (!parsed) return null;
@@ -887,17 +1050,17 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                             </div>
                           )}
 
-                          {awardsLoading && (
+                          {wikidataLoading && (
                             <div className="movie-awards-loading">Loading named categories…</div>
                           )}
 
-                          {!awardsLoading && wikidataAwards && (wikidataAwards.wins.length > 0 || wikidataAwards.nominations.length > 0) && (() => {
+                          {!wikidataLoading && wikidata && (wikidata.wins.length > 0 || wikidata.nominations.length > 0) && (() => {
                             const maxVisible = showAllAwards ? 50 : 4;
-                            const visibleWins = wikidataAwards.wins.slice(0, maxVisible);
-                            const visibleNoms = wikidataAwards.nominations.slice(0, maxVisible);
+                            const visibleWins = wikidata.wins.slice(0, maxVisible);
+                            const visibleNoms = wikidata.nominations.slice(0, maxVisible);
                             const hiddenCount =
-                              Math.max(0, wikidataAwards.wins.length - visibleWins.length) +
-                              Math.max(0, wikidataAwards.nominations.length - visibleNoms.length);
+                              Math.max(0, wikidata.wins.length - visibleWins.length) +
+                              Math.max(0, wikidata.nominations.length - visibleNoms.length);
 
                             return (
                               <div className="movie-awards-named">
@@ -917,7 +1080,7 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                                     </ul>
                                   </div>
                                 )}
-                                {(hiddenCount > 0 || showAllAwards) && (wikidataAwards.wins.length > 4 || wikidataAwards.nominations.length > 4) && (
+                                {(hiddenCount > 0 || showAllAwards) && (wikidata.wins.length > 4 || wikidata.nominations.length > 4) && (
                                   <button
                                     type="button"
                                     className="movie-awards-more-btn"
@@ -933,6 +1096,41 @@ export default function MovieModal({ movieId, onClose, onSaved, onDeleted, rankD
                       );
                     })()}
                     <div className="movie-meta-chips">
+                      {isHiddenGem(movie) && (
+                        <span className="movie-meta-chip chip-hidden-gem" title="High-rated under-the-radar film">
+                          💎 Hidden Gem
+                        </span>
+                      )}
+                      {(() => {
+                        const pop = getMoviePopularity(movie);
+                        return pop ? (
+                          <span className="movie-meta-chip" title={`${pop.count.toLocaleString()} votes on ${pop.source === 'LB' ? 'Letterboxd' : 'IMDb'}`}>
+                            👥 {formatVotes(pop.count)} {pop.source} votes
+                          </span>
+                        ) : null;
+                      })()}
+                      {movie.rogerebert_rating != null && (
+                        movie.rogerebert_url ? (
+                          <a
+                            href={`https://www.rogerebert.com/reviews/${movie.rogerebert_url}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="movie-meta-chip chip-niche-link"
+                            title="Read RogerEbert.com review"
+                          >
+                            ✍️ Ebert {Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')}/4 ↗
+                          </a>
+                        ) : (
+                          <span className="movie-meta-chip" title="RogerEbert.com rating">
+                            ✍️ Ebert {Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')}/4
+                          </span>
+                        )
+                      )}
+                      {movie.myanimelist_rating != null && (
+                        <span className="movie-meta-chip" title="MyAnimeList rating">
+                          🎌 MAL {Number(movie.myanimelist_rating).toFixed(1)}
+                        </span>
+                      )}
                       {movie.country && (
                         <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
                           {countryFlag(movie.country)} {countryName(movie.country)}

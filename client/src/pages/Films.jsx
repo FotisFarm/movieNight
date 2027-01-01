@@ -7,7 +7,7 @@ import AddMovieModal from '../components/AddMovieModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
-import { matchesMovieSearch, countryFlag, countryName } from '../utils';
+import { matchesMovieSearch, countryFlag, countryName, getMoviePopularity, isHiddenGem } from '../utils';
 import './Films.css';
 
 const PAGE_SIZE = 60;
@@ -65,6 +65,7 @@ const DEFAULTS = {
   filterCountry: '',
   filterStudio: '',
   filterAwards: false,
+  filterHiddenGems: false,
 };
 
 export default function Films() {
@@ -97,7 +98,8 @@ export default function Films() {
       searchParams.get('minLb') ||
       searchParams.get('country') ||
       searchParams.get('studio') ||
-      searchParams.get('awards') === '1'
+      searchParams.get('awards') === '1' ||
+      searchParams.get('gems') === '1'
     )
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -125,6 +127,7 @@ export default function Films() {
   const [filterCountry, setFilterCountry]   = useState(() => searchParams.get('country') || DEFAULTS.filterCountry);
   const [filterStudio, setFilterStudio]     = useState(() => searchParams.get('studio') || DEFAULTS.filterStudio);
   const [filterAwards, setFilterAwards]     = useState(() => searchParams.get('awards') === '1');
+  const [filterHiddenGems, setFilterHiddenGems] = useState(() => searchParams.get('gems') === '1');
   const [directors, setDirectors]           = useState([]);
   const [keywordsList, setKeywordsList]     = useState([]);
   const [countriesList, setCountriesList]   = useState([]);
@@ -169,6 +172,7 @@ export default function Films() {
     const newCountry = searchParams.get('country') || DEFAULTS.filterCountry;
     const newStudio = searchParams.get('studio') || DEFAULTS.filterStudio;
     const newAwards = searchParams.get('awards') === '1';
+    const newHiddenGems = searchParams.get('gems') === '1';
 
     setSearch(newQ);
     setSortBy(newSort);
@@ -192,6 +196,7 @@ export default function Films() {
     setFilterCountry(newCountry);
     setFilterStudio(newStudio);
     setFilterAwards(newAwards);
+    setFilterHiddenGems(newHiddenGems);
     setPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams]);
@@ -217,6 +222,10 @@ export default function Films() {
     if (filterRuntimeMin)                     p.runtimeMin = filterRuntimeMin;
     if (filterRuntimeMax)                     p.runtimeMax = filterRuntimeMax;
     if (filterMinLb)                          p.minLb = filterMinLb;
+    if (filterCountry)                        p.country = filterCountry;
+    if (filterStudio)                         p.studio = filterStudio;
+    if (filterAwards)                         p.awards = '1';
+    if (filterHiddenGems)                     p.gems = '1';
 
     const newSearchString = new URLSearchParams(p).toString();
     const currentParamsString = new URLSearchParams(searchParams).toString();
@@ -224,7 +233,7 @@ export default function Films() {
       lastSearchStringRef.current = newSearchString;
       setSearchParams(p, { replace: true });
     }
-  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, searchParams, setSearchParams, voters]);
+  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterHiddenGems, searchParams, setSearchParams, voters]);
 
   const searchTimer = useRef(null);
 
@@ -232,7 +241,7 @@ export default function Films() {
     !!filterDirector, !!filterKeyword, !!filterYearMin, !!filterYearMax,
     !!filterMinVoters, !!filterMaxVoters, !!filterProvider,
     !!filterRuntime || !!filterRuntimeMin || !!filterRuntimeMax,
-    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards,
+    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards, filterHiddenGems,
   ].filter(Boolean).length;
 
   const filtersActive = search || filterMn || filterRated || filterWl || filterStream || !!filterProvider || filterVoters.length || advancedFilterCount > 0;
@@ -271,6 +280,7 @@ export default function Films() {
     filterCountry: setFilterCountry,
     filterStudio: setFilterStudio,
     filterAwards: setFilterAwards,
+    filterHiddenGems: setFilterHiddenGems,
   };
   const resetFilters = useCallback(() => {
     const defaultSortVoter = voters?.[0] || 'Φώτης';
@@ -397,9 +407,10 @@ export default function Films() {
         country:    filterCountry    || undefined,
         studio:     filterStudio     || undefined,
         awards:     filterAwards     ? '1' : undefined,
+        hiddenGems: filterHiddenGems ? '1' : undefined,
       });
     }, 250);
-  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, fetchMovies, activeGroup?.id, includeGuests]);
+  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterHiddenGems, fetchMovies, activeGroup?.id, includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 
@@ -445,6 +456,10 @@ export default function Films() {
 
   let filteredList = searchFiltered;
 
+  if (filterHiddenGems) {
+    filteredList = filteredList.filter(m => isHiddenGem(m));
+  }
+
   // Strict voter rating filter: when sorting by voter, only show films that voter has rated (or unrated if filterRated is unvoted)
   if (sortBy === 'voter-desc' || sortBy === 'voter-asc') {
     if (filterRated === 'unvoted') {
@@ -488,6 +503,16 @@ export default function Films() {
       case 'runtime-asc':  return (a.runtime || 99999) - (b.runtime || 99999) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
       case 'lb-desc':      return ((b.letterboxd_rating ?? -1) - (a.letterboxd_rating ?? -1)) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
       case 'lb-asc':       return ((a.letterboxd_rating ?? 99) - (b.letterboxd_rating ?? 99)) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+      case 'obscure': {
+        const pa = getMoviePopularity(a)?.count ?? Number.MAX_SAFE_INTEGER;
+        const pb = getMoviePopularity(b)?.count ?? Number.MAX_SAFE_INTEGER;
+        return (pa - pb) || ((b.fairBoosted ?? -1) - (a.fairBoosted ?? -1));
+      }
+      case 'mainstream': {
+        const pa = getMoviePopularity(a)?.count ?? -1;
+        const pb = getMoviePopularity(b)?.count ?? -1;
+        return (pb - pa) || ((b.fairBoosted ?? -1) - (a.fairBoosted ?? -1));
+      }
       case 'added-desc':   return b.id - a.id;
       case 'added-asc':    return a.id - b.id;
       case 'voter-desc':   return ((b.ratings?.[sortVoter] ?? -1) - (a.ratings?.[sortVoter] ?? -1)) || voterTiebreak(a, b);
@@ -600,6 +625,8 @@ export default function Films() {
             <option value="runtime-asc">Sort: Shortest Runtime ↑</option>
             <option value="lb-desc">Sort: Letterboxd Rating ↓</option>
             <option value="lb-asc">Sort: Letterboxd Rating ↑</option>
+            <option value="obscure">Sort: Most Obscure (Fewest Votes)</option>
+            <option value="mainstream">Sort: Most Popular (Most Votes)</option>
             <option value="voter-desc">Sort: Voter Rating ↓</option>
             <option value="voter-asc">Sort: Voter Rating ↑</option>
             <option value="controversial">Sort: Most Controversial</option>
@@ -778,6 +805,12 @@ export default function Films() {
             <span className="active-chip">
               🏆 Award Winners
               <button type="button" onClick={() => setFilterAwards(false)} title="Remove awards filter">✕</button>
+            </span>
+          )}
+          {filterHiddenGems && (
+            <span className="active-chip">
+              💎 Hidden Gems
+              <button type="button" onClick={() => setFilterHiddenGems(false)} title="Remove Hidden Gems filter">✕</button>
             </span>
           )}
           <button type="button" className="active-chip-clear" onClick={resetFilters}>
@@ -1145,6 +1178,15 @@ export default function Films() {
               onClick={() => setFilterAwards(a => !a)}
             >
               🏆 Award-Recognized
+            </button>
+            <button
+              type="button"
+              className={`filter-chip${filterHiddenGems ? ' active' : ''}`}
+              style={{ height: 30, fontSize: 12 }}
+              onClick={() => setFilterHiddenGems(g => !g)}
+              title="High-rated under-the-radar films (<50K LB votes)"
+            >
+              💎 Hidden Gems
             </button>
           </div>
 

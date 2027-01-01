@@ -1,10 +1,20 @@
 const express = require('express');
 const db = require('../db');
 const ah = require('../asyncHandler');
-const { enrichMoviesBatch } = require('../enrich');
+const { enrichMovie, enrichMoviesBatch } = require('../enrich');
 const { uniqueSlug } = require('../listSlugs');
 const { SANDBOX_MODE } = require('../config');
 const { getGroupWithMembers, getUserGroups } = require('../groupContext');
+const {
+  fetchMdbListTopLists,
+  searchMdbListLists,
+  fetchMdbListListInfo,
+  fetchMdbListListItems,
+  fetchLetterboxdRatingDetailed,
+  persistMdbListMetadata,
+} = require('../letterboxd');
+const { getImdbById, lookupImdb } = require('../omdb');
+const { findByImdbId, lookupMediaPaths, getMovieDetails, lookupMovieRuntime, getMovieWatchProviders, getMovieKeywords } = require('../tmdb');
 
 const router = express.Router();
 
@@ -119,6 +129,326 @@ router.get('/', ah(async (req, res) => {
     posters: postersByList.get(r.id) || [],
     has_film: listsWithMovie.has(r.id),
   })));
+}));
+
+// ── MDBList Canonical List Importer endpoints (must be before /:key) ──
+
+function parseMdbListId(input) {
+  const s = String(input || '').trim();
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  const m = s.match(/lists\/(\d+)/i);
+  if (m) return parseInt(m[1], 10);
+  return null;
+}
+
+// Helper: cross-reference MDBList movie items with our catalog and active group's ratings/watchlist
+async function crossReferenceMdbListItems(items, group) {
+  const groupId = group?.id || 1;
+  const activeVoters = group?.includeGuests
+    ? [...(group?.voters || []), ...(group?.guestVoters || [])]
+    : (group?.voters || []);
+
+  const allLocal = await db.all('SELECT id, title, year, director, imdb_id, poster_path, letterboxd_rating FROM movies');
+  const byImdb = new Map();
+  const byTitleYear = new Map();
+  for (const m of allLocal) {
+    if (m.imdb_id) byImdb.set(String(m.imdb_id).trim(), m);
+    const key = `${String(m.title || '').trim().toLowerCase()}:${String(m.year || '').trim()}`;
+    if (!byTitleYear.has(key)) byTitleYear.set(key, m);
+  }
+
+  const matchedIds = [];
+  const prelim = items.map(it => {
+    const local = (it.imdb_id && byImdb.get(it.imdb_id))
+      || byTitleYear.get(`${String(it.title || '').trim().toLowerCase()}:${String(it.year || '').trim()}`)
+      || null;
+    if (local) matchedIds.push(local.id);
+    return { ...it, local };
+  });
+
+  const watchedSet = new Set();
+  const watchlistSet = new Set();
+  if (matchedIds.length > 0) {
+    const uniqueIds = [...new Set(matchedIds)];
+    const ph = uniqueIds.map(() => '?').join(',');
+    if (activeVoters.length > 0) {
+      const vph = activeVoters.map(() => '?').join(',');
+      const rRows = await db.all(
+        `SELECT DISTINCT movie_id FROM ratings WHERE movie_id IN (${ph}) AND voter IN (${vph})`,
+        ...uniqueIds, ...activeVoters
+      );
+      for (const r of rRows) watchedSet.add(r.movie_id);
+    }
+    const wlRows = await db.all(
+      `SELECT movie_id FROM group_movie_status WHERE group_id = ? AND watchlist = 1 AND movie_id IN (${ph})`,
+      groupId, ...uniqueIds
+    );
+    for (const w of wlRows) watchlistSet.add(w.movie_id);
+  }
+
+  let matchedCount = 0;
+  let watchedCount = 0;
+  const enrichedItems = prelim.map(({ local, ...it }) => {
+    const inCatalog = Boolean(local);
+    const watched = local ? watchedSet.has(local.id) : false;
+    const onWatchlist = local ? watchlistSet.has(local.id) : false;
+    if (inCatalog) matchedCount++;
+    if (watched) watchedCount++;
+    return {
+      ...it,
+      inCatalog,
+      watched,
+      onWatchlist,
+      localMovieId: local ? local.id : null,
+      poster_path: local ? local.poster_path : null,
+      director: local ? local.director : '',
+      letterboxd_rating: local ? local.letterboxd_rating : null,
+    };
+  });
+
+  return {
+    totalInSource: enrichedItems.length,
+    matchedCount,
+    watchedCount,
+    items: enrichedItems,
+  };
+}
+
+// Helper: find or create a movie by IMDb ID / title+year, enrich best-effort, and optionally flag watchlist
+async function ensureMovieInCatalog({ imdb_id, title, year, director = '', watchlist = false }, groupId) {
+  const cleanImdb = imdb_id ? String(imdb_id).trim() : null;
+  let existing = null;
+  if (cleanImdb) {
+    existing = await db.get('SELECT * FROM movies WHERE imdb_id = ?', cleanImdb);
+  }
+  if (!existing && title) {
+    existing = await db.get(
+      'SELECT * FROM movies WHERE LOWER(title) = LOWER(?) AND (year = ? OR ? = "") LIMIT 1',
+      String(title).trim(), String(year || '').trim(), String(year || '').trim()
+    );
+  }
+
+  let movieId;
+  if (existing) {
+    movieId = existing.id;
+  } else {
+    const imdbDetail = cleanImdb ? await getImdbById(cleanImdb).catch(() => null) : await lookupImdb(title, year).catch(() => null);
+    const finalTitle = String(title || imdbDetail?.title || '').trim();
+    const finalYear = String(year || imdbDetail?.year || '').trim().slice(0, 4);
+    const finalDirector = String(director || imdbDetail?.director || '').trim();
+    const finalImdbId = cleanImdb || imdbDetail?.imdbId || null;
+
+    const targetTable = SANDBOX_MODE ? 'sandbox_movies' : 'movies';
+    const { lastInsertRowid } = await db.run(
+      `INSERT INTO ${targetTable} (director, title, year, mn, watchlist) VALUES (?, ?, ?, 0, 0)`,
+      finalDirector, finalTitle, finalYear
+    );
+    movieId = lastInsertRowid;
+
+    // Best-effort enrichment (TMDb artwork/runtime/keywords + MDBList ratings & metadata)
+    try {
+      let runtime = imdbDetail?.runtime || null;
+      let posterPath = null;
+      let backdropPath = null;
+      let tmdbMovieId = null;
+      if (finalImdbId) {
+        const tmdbFound = await findByImdbId(finalImdbId).catch(() => null);
+        if (tmdbFound?.posterPath) posterPath = tmdbFound.posterPath;
+        if (tmdbFound?.backdropPath) backdropPath = tmdbFound.backdropPath;
+        if (tmdbFound?.tmdbId) tmdbMovieId = tmdbFound.tmdbId;
+        if (!runtime && tmdbMovieId) {
+          const details = await getMovieDetails(tmdbMovieId).catch(() => null);
+          if (details?.runtime) runtime = details.runtime;
+        }
+      }
+      if (!posterPath || !backdropPath) {
+        const media = await lookupMediaPaths(finalImdbId, finalTitle, finalYear).catch(() => ({}));
+        if (!posterPath) posterPath = media.posterPath || null;
+        if (!backdropPath) backdropPath = media.backdropPath || null;
+      }
+      if (!runtime) {
+        runtime = await lookupMovieRuntime(finalImdbId, finalTitle, finalYear).catch(() => null);
+      }
+
+      let streamGr = null;
+      try {
+        const prov = await getMovieWatchProviders(finalImdbId, finalTitle, finalYear, 'GR');
+        if (prov?.flatrate?.length) streamGr = prov.flatrate.map(p => p.name).join('|');
+      } catch (_) {}
+
+      let movieKeywords = [];
+      try {
+        const rawKw = await getMovieKeywords(finalImdbId, finalTitle, finalYear, tmdbMovieId);
+        if (Array.isArray(rawKw)) {
+          movieKeywords = rawKw.map(k => (typeof k === 'string' ? k : k?.name || '').toLowerCase().trim()).filter(Boolean);
+        }
+      } catch (_) {}
+
+      await db.run(
+        `UPDATE ${targetTable} SET imdb_id = ?, imdb_rating = ?, poster_path = ?, backdrop_path = ?, runtime = ?, stream_gr = ?, keywords = ? WHERE id = ?`,
+        finalImdbId, imdbDetail?.imdbRating ?? null, posterPath, backdropPath, runtime, streamGr,
+        movieKeywords.length ? JSON.stringify(movieKeywords) : null, movieId
+      );
+      if (movieKeywords.length > 0 && !SANDBOX_MODE) {
+        await db.saveMovieKeywords(movieId, movieKeywords);
+      }
+
+      if (finalImdbId) {
+        const lbRes = await fetchLetterboxdRatingDetailed(finalImdbId).catch(() => null);
+        if (lbRes?.metadata && !SANDBOX_MODE) {
+          await persistMdbListMetadata(db, movieId, lbRes.metadata, { stampTimestamp: true });
+        } else if (lbRes?.rating != null) {
+          await db.run(`UPDATE ${targetTable} SET letterboxd_rating = ? WHERE id = ?`, lbRes.rating, movieId);
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (watchlist) {
+    await db.run(`
+      INSERT INTO group_movie_status (group_id, movie_id, mn, watchlist)
+      VALUES (?, ?, 0, 1)
+      ON CONFLICT(group_id, movie_id) DO UPDATE SET watchlist = 1
+    `, groupId, movieId);
+  }
+
+  return movieId;
+}
+
+// GET /api/lists/mdblist/browse?q=... — browse top or search curated movie lists on MDBList
+router.get('/mdblist/browse', ah(async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const parsedId = parseMdbListId(q);
+  if (parsedId) {
+    const info = await fetchMdbListListInfo(parsedId);
+    if (info) return res.json({ lists: [info] });
+    return res.json({ lists: [{ id: parsedId, name: `MDBList #${parsedId}`, description: '', user_name: '', movies: 1, likes: 0 }] });
+  }
+  const result = q ? await searchMdbListLists(q) : await fetchMdbListTopLists();
+  if (!result.ok) return res.status(502).json({ error: result.error || 'Could not reach MDBList' });
+  res.json({ lists: result.lists });
+}));
+
+// GET /api/lists/mdblist/:listId/preview — preview list items cross-referenced with our catalog
+router.get('/mdblist/:listId/preview', ah(async (req, res) => {
+  const listId = parseMdbListId(req.params.listId);
+  if (!listId) return res.status(400).json({ error: 'Invalid MDBList ID' });
+
+  const [info, itemsRes] = await Promise.all([
+    fetchMdbListListInfo(listId),
+    fetchMdbListListItems(listId, { limit: 250 }),
+  ]);
+  if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
+
+  const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
+  res.json({
+    list: info || { id: listId, name: `MDBList #${listId}`, description: '', movies: cross.totalInSource, likes: 0 },
+    ...cross,
+  });
+}));
+
+// POST /api/lists/mdblist/import — 1-click import an MDBList into MovieNights Lists
+router.post('/mdblist/import', ah(async (req, res) => {
+  const listId = parseMdbListId(req.body.mdblist_id);
+  if (!listId) return res.status(400).json({ error: 'mdblist_id is required' });
+
+  const [info, itemsRes] = await Promise.all([
+    fetchMdbListListInfo(listId),
+    fetchMdbListListItems(listId, { limit: 250 }),
+  ]);
+  if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
+
+  const title = cleanTitle(req.body.title || info?.name || `MDBList #${listId}`);
+  const description = cleanDescription(
+    req.body.description !== undefined
+      ? req.body.description
+      : (info?.description || `Imported from MDBList (${info?.movies || itemsRes.items.length} films)`)
+  );
+
+  const cross = await crossReferenceMdbListItems(itemsRes.items, req.group);
+  const matchedMovieIds = [...new Set(cross.items.filter(i => i.inCatalog && i.localMovieId).map(i => i.localMovieId))];
+
+  const targetTable = SANDBOX_MODE ? 'sandbox_lists' : 'lists';
+  const itemsTable = SANDBOX_MODE ? 'sandbox_list_items' : 'list_items';
+  const groupId = req.group?.id || 1;
+  const slug = await uniqueSlug(db, title);
+
+  const result = await db.run(
+    `INSERT INTO ${targetTable} (title, description, created_by, slug, group_id, mdblist_id) VALUES (?, ?, ?, ?, ?, ?)`,
+    title, description, req.session.voter, slug, groupId, listId
+  );
+  const newListId = result.lastInsertRowid;
+
+  if (matchedMovieIds.length > 0) {
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < matchedMovieIds.length; i++) {
+        await tx.run(
+          `INSERT OR IGNORE INTO ${itemsTable} (list_id, movie_id, position) VALUES (?, ?, ?)`,
+          newListId, matchedMovieIds[i], i
+        );
+      }
+    });
+  }
+
+  const created = await db.get(`SELECT * FROM ${targetTable} WHERE id = ?`, newListId);
+  res.status(201).json({
+    ...created,
+    group_id: groupId,
+    group_name: req.group?.name || 'The Originals',
+    film_count: matchedMovieIds.length,
+    totalInSource: cross.totalInSource,
+    watchedCount: cross.watchedCount,
+  });
+}));
+
+// GET /api/lists/:key/mdblist-progress — completion tracker & missing films for an MDBList-linked list
+router.get('/:key/mdblist-progress', ah(async (req, res) => {
+  const list = await findList(req.params.key);
+  if (!list) return res.status(404).json({ error: 'Not found' });
+  if (!await userCanAccessList(req, list)) return res.status(404).json({ error: 'Not found' });
+  if (!list.mdblist_id) return res.json({ linked: false });
+
+  const itemsRes = await fetchMdbListListItems(list.mdblist_id, { limit: 250 });
+  if (!itemsRes.ok) return res.status(502).json({ error: itemsRes.error || 'Could not fetch MDBList items' });
+
+  const listGroupId = getListGroupId(list);
+  const listGroup = (req.group?.id === listGroupId) ? req.group : await getGroupWithMembers(listGroupId);
+  const cross = await crossReferenceMdbListItems(itemsRes.items, listGroup);
+
+  res.json({
+    linked: true,
+    mdblist_id: list.mdblist_id,
+    totalInSource: cross.totalInSource,
+    matchedCount: cross.matchedCount,
+    watchedCount: cross.watchedCount,
+    missing: cross.items.filter(i => !i.inCatalog),
+  });
+}));
+
+// POST /api/lists/:key/add-external — create/find external film, optionally add to watchlist, and append to list
+router.post('/:key/add-external', ah(async (req, res) => {
+  const list = await findList(req.params.key);
+  if (!list) return res.status(404).json({ error: 'Not found' });
+  if (!await userCanAccessList(req, list)) return res.status(404).json({ error: 'Not found' });
+  if (SANDBOX_MODE && list.id < 1000000) {
+    return res.status(403).json({ error: 'Modifying production lists is disabled in sandbox mode.' });
+  }
+
+  const { imdb_id, title, year, director, addToWatchlist = true } = req.body || {};
+  if (!title && !imdb_id) return res.status(400).json({ error: 'title or imdb_id is required' });
+
+  const groupId = getListGroupId(list);
+  const movieId = await ensureMovieInCatalog({ imdb_id, title, year, director, watchlist: Boolean(addToWatchlist) }, groupId);
+
+  const itemsTable = (SANDBOX_MODE && list.id >= 1000000) ? 'sandbox_list_items' : 'list_items';
+  const last = await db.get(`SELECT MAX(position) AS pos FROM ${itemsTable} WHERE list_id = ?`, list.id);
+  await db.run(
+    `INSERT OR IGNORE INTO ${itemsTable} (list_id, movie_id, position) VALUES (?, ?, ?)`,
+    list.id, movieId, (last?.pos ?? -1) + 1
+  );
+
+  const movie = await db.get('SELECT * FROM movies WHERE id = ?', movieId);
+  res.status(201).json({ movie: await enrichMovie(movie, { group: req.group }), movieId });
 }));
 
 // GET /api/lists/:key — the list plus its films, fully enriched with the list group's context

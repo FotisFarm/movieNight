@@ -188,6 +188,40 @@ export function formatMoney(amount) {
   return `$${n}`;
 }
 
+export function formatVotes(count) {
+  if (count == null || isNaN(count) || Number(count) <= 0) return null;
+  const n = Number(count);
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1e3) return `${n >= 10000 ? Math.round(n / 1e3) : (n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+  return `${Math.round(n)}`;
+}
+
+// Unified popularity proxy (prefers Letterboxd votes, falls back to IMDb votes)
+export function getMoviePopularity(movie) {
+  if (!movie) return null;
+  if (movie.letterboxd_votes != null && Number(movie.letterboxd_votes) > 0) {
+    return { count: Number(movie.letterboxd_votes), source: 'LB' };
+  }
+  if (movie.imdb_votes != null && Number(movie.imdb_votes) > 0) {
+    return { count: Number(movie.imdb_votes), source: 'IMDb' };
+  }
+  return null;
+}
+
+// Hidden Gem: under-the-radar (<50K LB votes or <30K IMDb votes) AND well-regarded
+export function isHiddenGem(movie, { requireQuality = true } = {}) {
+  if (!movie) return false;
+  const lbV = movie.letterboxd_votes != null && Number(movie.letterboxd_votes) > 0 ? Number(movie.letterboxd_votes) : null;
+  const imV = movie.imdb_votes != null && Number(movie.imdb_votes) > 0 ? Number(movie.imdb_votes) : null;
+  const underRadar = lbV != null ? lbV < 50000 : (imV != null ? imV < 30000 : false);
+  if (!underRadar) return false;
+  if (!requireQuality) return true;
+  if (movie.fairBoosted != null && Number(movie.fairBoosted) >= 7.5) return true;
+  if (movie.letterboxd_rating != null && Number(movie.letterboxd_rating) >= 3.7) return true;
+  if (movie.imdb_rating != null && Number(movie.imdb_rating) >= 7.3) return true;
+  return false;
+}
+
 /**
  * Parses MDBList's run-on awards summary string into clean, unambiguous
  * `wins` and `nominations` lists — clearly separating Oscars from other awards.

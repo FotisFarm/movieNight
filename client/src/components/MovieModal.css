@@ -1251,5 +1251,140 @@
   border: 1px solid var(--border);
 }
 
+/* ── Series / Trilogy Strip (directly in modal) ── */
+.series-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.series-back-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.movie-series-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: rgba(168, 85, 247, 0.06);
+  border: 1px solid rgba(168, 85, 247, 0.24);
+  margin-top: -4px;
+}
+
+.movie-series-header {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #c084fc;
+}
+
+.movie-series-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.series-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.3;
+  text-decoration: none;
+  border: 1px solid var(--border);
+}
+
+.series-pill-current {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: rgba(168, 85, 247, 0.55);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.series-pill-local {
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 500;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.series-pill-local:hover {
+  border-color: var(--accent);
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.series-pill-external {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text3);
+}
+
+a.series-pill-external:hover {
+  color: var(--text2);
+  border-color: var(--text3);
+}
+
+/* ── Wikidata Cinephile Credits (inside Film Details) ── */
+.movie-wikidata-credits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.wd-credit-row {
+  display: flex;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.wd-credit-lbl {
+  flex-shrink: 0;
+  color: var(--text3);
+  font-weight: 600;
+  min-width: 108px;
+}
+
+.wd-credit-val {
+  color: var(--text);
+}
+
+.movie-meta-chip.chip-hidden-gem {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.movie-meta-chip.chip-niche-link {
+  text-decoration: none;
+  color: var(--text);
+}
+
+.movie-meta-chip.chip-niche-link:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 
 

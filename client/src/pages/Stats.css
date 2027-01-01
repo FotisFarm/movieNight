@@ -502,6 +502,40 @@
   gap: 12px;
 }
 
+.insights-row-static {
+  cursor: default;
+}
+
+.insights-row-static:hover {
+  background: transparent;
+}
+
+.align-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.align-pill.align-critics {
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.35);
+  color: #c084fc;
+}
+
+.align-pill.align-audience {
+  background: rgba(232, 197, 71, 0.12);
+  border-color: rgba(232, 197, 71, 0.35);
+  color: var(--gold);
+}
+
+.align-pill.align-balanced {
+  background: var(--surface2);
+  color: var(--text2);
+}
+
 @media (max-width: 640px) {
   .insights-tabs {
     width: 100%;

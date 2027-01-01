@@ -127,6 +127,237 @@ function AddFilmBox({ existingIds, onAdd }) {
   );
 }
 
+const MDBLIST_PRESETS = [
+  { label: 'Popular', q: '' },
+  { label: 'Sight & Sound', q: 'sight and sound' },
+  { label: 'Criterion', q: 'criterion' },
+  { label: "Palme d'Or", q: 'palme' },
+  { label: 'A24', q: 'a24' },
+  { label: 'Letterboxd 250', q: 'letterboxd 250' },
+  { label: 'IMDb 250', q: 'imdb top 250' },
+  { label: 'Best Picture', q: 'oscar best picture' },
+];
+
+function MdbListImportModal({ onClose, onImported, toast }) {
+  const [query, setQuery] = useState('');
+  const [activePreset, setActivePreset] = useState('');
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [customTitle, setCustomTitle] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  async function runBrowse(q) {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.browseMdbLists(q);
+      setResults(res.lists || []);
+    } catch (e) {
+      setError(e.message || 'Could not load MDBList catalogs');
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    runBrowse('');
+  }, []);
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  async function openPreview(item) {
+    setSelected(item);
+    setCustomTitle(item.name || '');
+    setPreview(null);
+    setPreviewLoading(true);
+    try {
+      const res = await api.previewMdbList(item.id);
+      setPreview(res);
+      if (res?.list?.name && !item.name) setCustomTitle(res.list.name);
+    } catch (e) {
+      toast(e.message || 'Could not preview list');
+      setSelected(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!selected || importing) return;
+    setImporting(true);
+    try {
+      const created = await api.importMdbList({
+        mdblist_id: selected.id,
+        title: customTitle.trim() || selected.name,
+      });
+      onImported(created);
+    } catch (e) {
+      toast(e.message || 'Import failed');
+      setImporting(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="modal mdblist-import-modal">
+        <div className="modal-header">
+          <div className="modal-header-text">
+            <div className="modal-title">📥 Import Canonical List</div>
+            <div className="modal-sub">Browse MDBList lists, track club completion, and queue missing films</div>
+          </div>
+          <button className="modal-close" onClick={onClose}>✕</button>
+        </div>
+
+        <div className="mdblist-import-body">
+          {!selected ? (
+            <>
+              <form
+                className="mdblist-search-bar"
+                onSubmit={e => { e.preventDefault(); setActivePreset(query.trim()); runBrowse(query.trim()); }}
+              >
+                <input
+                  className="input"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search lists (e.g. Criterion, Sight & Sound) or paste MDBList ID / URL…"
+                />
+                <button type="submit" className="btn btn-primary btn-sm">Search</button>
+              </form>
+
+              <div className="mdblist-presets">
+                {MDBLIST_PRESETS.map(p => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className={`mdblist-preset-chip${activePreset === p.q ? ' active' : ''}`}
+                    onClick={() => { setQuery(p.q); setActivePreset(p.q); runBrowse(p.q); }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              {loading ? (
+                <div className="spinner" style={{ margin: '32px auto' }} />
+              ) : error ? (
+                <div className="lists-empty" style={{ padding: 24 }}>{error}</div>
+              ) : results.length === 0 ? (
+                <div className="lists-empty" style={{ padding: 24 }}>No movie lists found for “{query}”.</div>
+              ) : (
+                <div className="mdblist-results">
+                  {results.map(l => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="mdblist-result-row"
+                      onClick={() => openPreview(l)}
+                    >
+                      <div className="mdblist-result-main">
+                        <div className="mdblist-result-title">{l.name}</div>
+                        <div className="mdblist-result-meta">
+                          {l.movies} film{l.movies !== 1 ? 's' : ''}
+                          {l.user_name ? ` · by ${l.user_name}` : ''}
+                          {l.likes > 0 ? ` · ♥ ${l.likes}` : ''}
+                        </div>
+                      </div>
+                      <span className="mdblist-result-cta">Preview →</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="mdblist-preview">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => { setSelected(null); setPreview(null); }}
+                style={{ alignSelf: 'flex-start' }}
+              >
+                ← Back to search
+              </button>
+
+              {previewLoading ? (
+                <div className="spinner" style={{ margin: '32px auto' }} />
+              ) : preview ? (
+                <>
+                  <div className="mdblist-preview-title-edit">
+                    <label className="mdblist-field-lbl">List Title</label>
+                    <input
+                      className="input"
+                      value={customTitle}
+                      maxLength={80}
+                      onChange={e => setCustomTitle(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="mdblist-progress-card">
+                    <div className="mdblist-progress-stats">
+                      <span><strong>{preview.watchedCount}</strong> / {preview.totalInSource} watched by club ({preview.totalInSource ? Math.round((preview.watchedCount / preview.totalInSource) * 100) : 0}%)</span>
+                      <span>{preview.matchedCount} in catalog · {preview.totalInSource - preview.matchedCount} missing</span>
+                    </div>
+                    <div className="mdblist-progress-track">
+                      <div
+                        className="mdblist-progress-fill-catalog"
+                        style={{ width: `${preview.totalInSource ? (preview.matchedCount / preview.totalInSource) * 100 : 0}%` }}
+                      />
+                      <div
+                        className="mdblist-progress-fill-watched"
+                        style={{ width: `${preview.totalInSource ? (preview.watchedCount / preview.totalInSource) * 100 : 0}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mdblist-preview-note">
+                    Importing adds all <strong>{preview.matchedCount} matched catalog films</strong> immediately and links this list so you can browse &amp; 1-click Watchlist the remaining <strong>{preview.totalInSource - preview.matchedCount} missing films</strong> anytime.
+                  </div>
+
+                  <div className="mdblist-preview-sample">
+                    {preview.items.slice(0, 12).map((it, idx) => (
+                      <div key={it.imdb_id || `${it.title}-${idx}`} className="mdblist-sample-row">
+                        <span className="mdblist-sample-title">{it.title} {it.year ? `(${it.year})` : ''}</span>
+                        <span className={`mdblist-sample-badge ${it.watched ? 'is-watched' : it.inCatalog ? 'is-catalog' : 'is-missing'}`}>
+                          {it.watched ? '✓ Watched' : it.inCatalog ? 'In Catalog' : 'Missing'}
+                        </span>
+                      </div>
+                    ))}
+                    {preview.items.length > 12 && (
+                      <div className="mdblist-sample-more">+{preview.items.length - 12} more films in source list…</div>
+                    )}
+                  </div>
+
+                  <div className="mdblist-preview-actions">
+                    <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={importing}
+                      onClick={confirmImport}
+                    >
+                      {importing ? 'Importing…' : `Import List (${preview.matchedCount} matched)`}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── List detail (/lists/:key) ──
 // `listKey` is whatever is in the URL: the list's slug, a slug it had before a
 // rename, or a bare id from a link predating slugs. All three resolve
@@ -142,6 +373,10 @@ function ListDetail({ listKey, voter }) {
   const [draftDesc, setDraftDesc]   = useState('');
   const [modalId, setModalId] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mdbProgress, setMdbProgress] = useState(null);
+  const [showMissing, setShowMissing] = useState(false);
+  const [missingFilter, setMissingFilter] = useState('');
+  const [addingExtKey, setAddingExtKey] = useState(null);
   const { sandboxMode, isAdmin: configIsAdmin, activeGroup, includeGuests } = useAppConfig();
   const { toast, Toast } = useToast();
 
@@ -152,16 +387,46 @@ function ListDetail({ listKey, voter }) {
 
   useEffect(() => {
     setLoading(true);
+    setMdbProgress(null);
+    setShowMissing(false);
     api.getList(listKey)
       .then(l => {
         setList(l); setDraftTitle(l.title); setDraftDesc(l.description || '');
         // Arrived via an old slug or a numeric id — swap the URL for the
         // canonical one without adding a history entry.
         if (l.slug && l.slug !== listKey) navigate(`/lists/${l.slug}`, { replace: true });
+        if (l.mdblist_id) {
+          api.getListMdbProgress(l.id).then(p => { if (p?.linked) setMdbProgress(p); }).catch(() => {});
+        }
       })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
   }, [listKey, activeGroup?.id, includeGuests]);
+
+  async function addMissingFilm(item) {
+    if (!item || addingExtKey) return;
+    const key = item.imdb_id || `${item.title}-${item.year}`;
+    setAddingExtKey(key);
+    try {
+      await api.addExternalToList(list.id, {
+        imdb_id: item.imdb_id,
+        title: item.title,
+        year: item.year,
+        addToWatchlist: true,
+      });
+      const [fresh, prog] = await Promise.all([
+        api.getList(list.id),
+        api.getListMdbProgress(list.id).catch(() => null),
+      ]);
+      setList(fresh);
+      if (prog?.linked) setMdbProgress(prog);
+      toast(`Added “${item.title}” to Watchlist & list`);
+    } catch (e) {
+      toast(e.message || 'Could not add film');
+    } finally {
+      setAddingExtKey(null);
+    }
+  }
 
   if (loading) return <div className="spinner" />;
   if (error || !list) return <div className="lists-empty">{error || "List not found"}</div>;
@@ -298,6 +563,88 @@ function ListDetail({ listKey, voter }) {
         {canEdit && films.length > 1 ? ' · drag to reorder' : ''}
       </div>
 
+      {mdbProgress && mdbProgress.totalInSource > 0 && (
+        <div className="mdblist-progress-card list-detail-progress">
+          <div className="mdblist-progress-stats">
+            <span>
+              🏆 Club Completion: <strong>{mdbProgress.watchedCount}</strong> / {mdbProgress.totalInSource} watched ({Math.round((mdbProgress.watchedCount / mdbProgress.totalInSource) * 100)}%)
+            </span>
+            <span>{mdbProgress.matchedCount} in catalog · {mdbProgress.missing?.length || 0} missing</span>
+          </div>
+          <div className="mdblist-progress-track">
+            <div
+              className="mdblist-progress-fill-catalog"
+              style={{ width: `${(mdbProgress.matchedCount / mdbProgress.totalInSource) * 100}%` }}
+            />
+            <div
+              className="mdblist-progress-fill-watched"
+              style={{ width: `${(mdbProgress.watchedCount / mdbProgress.totalInSource) * 100}%` }}
+            />
+          </div>
+          {mdbProgress.missing?.length > 0 && (
+            <div className="mdblist-missing-wrap">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => setShowMissing(s => !s)}
+              >
+                {showMissing ? `Hide missing films ▴` : `Browse ${mdbProgress.missing.length} missing films & add to Watchlist ▾`}
+              </button>
+              {showMissing && (
+                <div className="mdblist-missing-drawer">
+                  <input
+                    className="input"
+                    value={missingFilter}
+                    onChange={e => setMissingFilter(e.target.value)}
+                    placeholder="Filter missing films by title or year…"
+                    style={{ marginBottom: 8 }}
+                  />
+                  <div className="mdblist-missing-items">
+                    {mdbProgress.missing
+                      .filter(it => !missingFilter.trim() || `${it.title} ${it.year}`.toLowerCase().includes(missingFilter.trim().toLowerCase()))
+                      .slice(0, 80)
+                      .map((it, idx) => {
+                        const key = it.imdb_id || `${it.title}-${it.year}-${idx}`;
+                        const busy = addingExtKey === (it.imdb_id || `${it.title}-${it.year}`);
+                        return (
+                          <div key={key} className="mdblist-missing-row">
+                            <div className="mdblist-missing-info">
+                              <span className="mdblist-missing-title">{it.title}</span>
+                              {it.year && <span className="mdblist-missing-year">{it.year}</span>}
+                            </div>
+                            <div className="mdblist-missing-actions">
+                              {it.imdb_id && (
+                                <a
+                                  href={`https://www.imdb.com/title/${it.imdb_id}/`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mdblist-missing-imdb"
+                                >
+                                  IMDb ↗
+                                </a>
+                              )}
+                              {canModifyItems && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-xs"
+                                  disabled={busy || Boolean(addingExtKey)}
+                                  onClick={() => addMissingFilm(it)}
+                                >
+                                  {busy ? 'Adding…' : '+ Watchlist'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {canModifyItems && <AddFilmBox existingIds={existingIds} onAdd={addFilm} />}
 
       {films.length === 0 ? (
@@ -365,6 +712,7 @@ function ListIndex({ voter }) {
   const [lists, setLists]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc]   = useState('');
   const { toast, Toast } = useToast();
@@ -394,7 +742,10 @@ function ListIndex({ voter }) {
           Lists{activeGroup?.name ? <span style={{ color: 'var(--text3)', fontWeight: 400, fontSize: '0.8em', marginLeft: 8 }}>· {activeGroup.name}</span> : ''}
         </h1>
         {!creating && (
-          <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>+ New list</button>
+          <div className="lists-head-actions">
+            <button className="btn btn-ghost btn-sm" onClick={() => setImportOpen(true)}>📥 Import from MDBList</button>
+            <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>+ New list</button>
+          </div>
         )}
       </div>
 
@@ -435,12 +786,26 @@ function ListIndex({ voter }) {
               <div className="lists-card-title">{l.title}</div>
               {l.description && <div className="lists-card-desc">{l.description}</div>}
               <div className="lists-card-foot">
-                <span className="lists-card-count">{l.film_count} film{l.film_count !== 1 ? 's' : ''}</span>
+                <span className="lists-card-count">
+                  {l.film_count} film{l.film_count !== 1 ? 's' : ''}
+                  {l.mdblist_id ? ' · 📥 MDBList' : ''}
+                </span>
                 {l.created_by && <span className="lists-card-by">{l.created_by}</span>}
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {importOpen && (
+        <MdbListImportModal
+          onClose={() => setImportOpen(false)}
+          onImported={created => {
+            setImportOpen(false);
+            navigate(`/lists/${created.slug || created.id}`);
+          }}
+          toast={toast}
+        />
       )}
 
       <Toast />

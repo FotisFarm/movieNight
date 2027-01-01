@@ -13,7 +13,7 @@ import DirectorYearModal from '../components/DirectorYearModal';
 import RankIcon from '../components/RankIcon';
 import { useToast } from '../hooks/useToast.jsx';
 import { useAppConfig } from '../AppConfigContext';
-import { fmt, scoreClass, countryFlag, countryName, formatMoney } from '../utils';
+import { fmt, scoreClass, countryFlag, countryName, formatMoney, formatVotes, getMoviePopularity, isHiddenGem } from '../utils';
 import { useRankMap } from '../hooks/useRankMap';
 import './Stats.css';
 
@@ -97,7 +97,48 @@ function computeStats(movies, voters) {
     const lowKeywords = [...kwBreakdown].filter(k => k.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 4);
     const topKeyword = favKeywords[0] || null;
 
-    return { voter, ratedCount: myFilms.length, mean, top3Count, topPicks, favDirector, favDecade, dist, dirBreakdown, decBreakdown, topFilms, bottomFilms, topKeyword, favKeywords, lowKeywords, kwBreakdown };
+    // Critics vs Audience alignment (mean absolute delta on a 0-10 scale)
+    const criticDiffs = [];
+    const audienceDiffs = [];
+    const popCounts = [];
+    for (const m of myFilms) {
+      const s = m.ratings[voter];
+      const criticPts = [];
+      if (m.metacritic != null) criticPts.push(m.metacritic / 10);
+      if (m.rt_critics != null) criticPts.push(m.rt_critics / 10);
+      if (criticPts.length > 0) criticDiffs.push(Math.abs(s - avg(criticPts)));
+
+      const audPts = [];
+      if (m.letterboxd_rating != null) audPts.push(Number(m.letterboxd_rating) * 2);
+      if (m.rt_audience != null) audPts.push(m.rt_audience / 10);
+      if (m.imdb_rating != null) audPts.push(Number(m.imdb_rating));
+      if (audPts.length > 0) audienceDiffs.push(Math.abs(s - avg(audPts)));
+
+      const pop = getMoviePopularity(m);
+      if (pop) popCounts.push(pop.count);
+    }
+
+    const criticGap = criticDiffs.length >= 5 ? avg(criticDiffs) : null;
+    const audienceGap = audienceDiffs.length >= 5 ? avg(audienceDiffs) : null;
+    let alignmentLabel = null;
+    if (criticGap != null && audienceGap != null) {
+      const diff = audienceGap - criticGap; // positive => closer to critics
+      if (diff >= 0.12) alignmentLabel = 'Critics Ally';
+      else if (diff <= -0.12) alignmentLabel = 'Audience Ally';
+      else alignmentLabel = 'Balanced';
+    }
+
+    popCounts.sort((a, b) => a - b);
+    const medianVotes = popCounts.length >= 5
+      ? popCounts[Math.floor(popCounts.length / 2)]
+      : null;
+    const hiddenGemCount = myFilms.filter(m => isHiddenGem(m) && m.ratings[voter] >= 7.5).length;
+
+    return {
+      voter, ratedCount: myFilms.length, mean, top3Count, topPicks, favDirector, favDecade,
+      dist, dirBreakdown, decBreakdown, topFilms, bottomFilms, topKeyword, favKeywords, lowKeywords, kwBreakdown,
+      criticGap, audienceGap, alignmentLabel, medianVotes, hiddenGemCount,
+    };
   });
 }
 
@@ -231,6 +272,11 @@ function computeGlobalStats(movies, voters, totalVoters) {
     .filter(m => m.budget && Number(m.budget) >= 50000)
     .sort((a, b) => Number(a.budget) - Number(b.budget))[0] ?? null;
 
+  const topHiddenGems = [...scored]
+    .filter(m => isHiddenGem(m))
+    .sort((a, b) => (b.fairBoosted - a.fairBoosted) || ((getMoviePopularity(a)?.count ?? 9e9) - (getMoviePopularity(b)?.count ?? 9e9)))
+    .slice(0, 8);
+
   return {
     total: movies.length,
     rated: movies.filter(m => (m.voterCount ?? 0) >= 1).length,
@@ -252,6 +298,7 @@ function computeGlobalStats(movies, voters, totalVoters) {
     criticsLovedClubHated,
     boxOfficeKing,
     indieDarling,
+    topHiddenGems,
   };
 }
 
@@ -422,11 +469,16 @@ export default function Stats({ voter }) {
     bestFilm, worstFilm, mostContro, bestDirector, bestDecade,
     topCountriesWatched, topCountriesRated, topStudios,
     criticsSummary, clubLovedCriticsHated, criticsLovedClubHated,
-    boxOfficeKing, indieDarling,
+    boxOfficeKing, indieDarling, topHiddenGems,
   } = globalStats;
 
+  const memberAlignment = stats.filter(s => s.criticGap != null && s.audienceGap != null);
+  const memberObscurity = [...stats]
+    .filter(s => s.medianVotes != null)
+    .sort((a, b) => a.medianVotes - b.medianVotes);
+
   const hasCinemaInsights = Boolean(
-    topCountriesWatched?.length || topStudios?.length || criticsSummary || boxOfficeKing || indieDarling
+    topCountriesWatched?.length || topStudios?.length || criticsSummary || boxOfficeKing || indieDarling || topHiddenGems?.length || memberObscurity.length
   );
 
   return (
@@ -849,6 +901,17 @@ export default function Stats({ voter }) {
               >
                 💰 Studios & Box Office
               </button>
+              {(topHiddenGems?.length > 0 || memberObscurity.length > 0) && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightsTab === 'gems'}
+                  className={`insights-tab-btn${insightsTab === 'gems' ? ' active' : ''}`}
+                  onClick={() => setInsightsTab('gems')}
+                >
+                  💎 Hidden Gems
+                </button>
+              )}
             </div>
           </div>
 
@@ -950,6 +1013,26 @@ export default function Stats({ voter }) {
                   )}
                 </div>
               )}
+              {memberAlignment.length > 0 && (
+                <div className="insights-card">
+                  <div className="insights-card-title">⚖️ Critics vs. Audience Alignment</div>
+                  <div className="insights-list">
+                    {memberAlignment.map(s => (
+                      <div key={s.voter} className="insights-row insights-row-static">
+                        <span className="insights-row-name">{s.voter}</span>
+                        <span className="insights-row-right">
+                          <span className="insights-row-count">
+                            Critics ±{s.criticGap.toFixed(2)} · Audience ±{s.audienceGap.toFixed(2)}
+                          </span>
+                          <span className={`align-pill ${s.alignmentLabel === 'Critics Ally' ? 'align-critics' : s.alignmentLabel === 'Audience Ally' ? 'align-audience' : 'align-balanced'}`}>
+                            {s.alignmentLabel === 'Critics Ally' ? '🎭 Critics' : s.alignmentLabel === 'Audience Ally' ? '🍿 Audience' : '⚖️ Balanced'}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -993,6 +1076,57 @@ export default function Stats({ voter }) {
                           <strong className={scoreClass(s.mean)}>{fmt(s.mean)}</strong>
                         </span>
                       </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {insightsTab === 'gems' && (
+            <div className="insights-tab-stack">
+              {topHiddenGems?.length > 0 && (
+                <div className="insights-card">
+                  <div className="insights-card-title">💎 Club's Top Hidden Gems (&lt;50K LB votes)</div>
+                  <div className="insights-list">
+                    {topHiddenGems.map(m => {
+                      const pop = getMoviePopularity(m);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="insights-row"
+                          onClick={() => setModalId(m.id)}
+                          title={`${m.title} (${m.year || ''})`}
+                        >
+                          <span className="insights-row-name">
+                            {m.title} {m.year ? <span className="insights-row-count">({m.year})</span> : null}
+                          </span>
+                          <span className="insights-row-right">
+                            {pop && <span className="insights-row-count">{formatVotes(pop.count)} {pop.source} votes</span>}
+                            <strong className={scoreClass(m.fairBoosted)}>{fmt(m.fairBoosted)}</strong>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {memberObscurity.length > 0 && (
+                <div className="insights-card">
+                  <div className="insights-card-title">🧭 Member Obscurity Index (Deepest Cuts First)</div>
+                  <div className="insights-list">
+                    {memberObscurity.map((s, idx) => (
+                      <div key={s.voter} className="insights-row insights-row-static">
+                        <span className="insights-row-name">
+                          {idx === 0 ? '💎 ' : ''}{s.voter}
+                        </span>
+                        <span className="insights-row-right">
+                          <span className="insights-row-count">
+                            {s.hiddenGemCount} gems ≥7.5 · median {formatVotes(s.medianVotes)} votes
+                          </span>
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>

@@ -38,3 +38,125 @@
   flex: 1;
   padding: 12px 20px 20px;
 }
+
+.dy-director-bio {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.dy-director-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.dy-dir-coverage {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dy-director-awards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dy-dir-award-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(232, 197, 71, 0.1);
+  border: 1px solid rgba(232, 197, 71, 0.28);
+  color: var(--gold);
+}
+
+.dy-missing-section {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.dy-missing-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dy-missing-toggle:hover {
+  border-color: var(--accent);
+}
+
+.dy-missing-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dy-missing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+
+.dy-missing-info {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dy-missing-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dy-missing-year {
+  font-size: 11.5px;
+  color: var(--text3);
+  flex-shrink: 0;
+}
+
+.dy-missing-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dy-missing-imdb {
+  font-size: 11px;
+  color: var(--text2);
+  text-decoration: none;
+}
+
+.dy-missing-imdb:hover {
+  color: var(--gold);
+  text-decoration: underline;
+}
