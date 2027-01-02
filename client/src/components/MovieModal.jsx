@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, formatVotes, getMoviePopularity, getMovieIndicators, parseAwards } from '../utils';
+import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, formatVotes, getMoviePopularity, parseAwards } from '../utils';
 import ReorderTop10Dialog from './ReorderTop10Dialog';
 import LetterboxdPill from './LetterboxdPill';
 import TrailerModal from './TrailerModal';
@@ -964,7 +964,7 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
                       {[
                         movie.country ? countryFlag(movie.country) : null,
                         movie.awards ? '🏆' : null,
-                        ...getMovieIndicators(movie).slice(0, 2).map(ind => ind.icon),
+                        movie.revenue ? formatMoney(movie.revenue) : null,
                       ].filter(Boolean).join(' · ')}
                     </span>
                   )}
@@ -1094,27 +1094,7 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
                         </div>
                       );
                     })()}
-                    {/* Computed Film Indicators — clean bulleted list (same style as Awards) */}
-                    {(() => {
-                      const indicators = getMovieIndicators(movie);
-                      if (indicators.length === 0) return null;
-                      return (
-                        <div className="movie-facts-card movie-indicators-card">
-                          <div className="movie-facts-header">✨ Highlights</div>
-                          <ul className="movie-indicators-list">
-                            {indicators.map(ind => (
-                              <li key={ind.id} className={`movie-ind-item ind-tone-${ind.tone}`}>
-                                <strong className="movie-ind-name">{ind.icon} {ind.label}</strong>
-                                <span className="movie-ind-sep"> — </span>
-                                <span className="movie-ind-detail">{ind.detail}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Structured Film Facts list (replaces pill cloud) */}
+                    {/* Structured Film Facts list */}
                     {(() => {
                       const pop = getMoviePopularity(movie);
                       const originParts = [

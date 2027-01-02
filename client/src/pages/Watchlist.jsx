@@ -15,7 +15,7 @@ import LetterboxdPill from '../components/LetterboxdPill';
 import TrailerModal from '../components/TrailerModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, formatRuntime, isHiddenGem } from '../utils';
+import { fmtScore10 as fmt, scoreClass, formatRuntime } from '../utils';
 import './Watchlist.css';
 
 function loadManualOrder() {
@@ -418,13 +418,6 @@ export default function Watchlist({ voter }) {
                     {m.director} · {m.year || '?'}
                     {m.runtime ? ` · ${formatRuntime(m.runtime)}` : ''}
                   </div>
-                  {isHiddenGem(m) && (
-                    <div className="wl-extra-badges">
-                      <span className="wl-extra-badge wl-hidden-gem" title="High-rated under-the-radar film">
-                        💎 Hidden Gem
-                      </span>
-                    </div>
-                  )}
                   {m.fairScore != null && (
                     <div className="wl-score">Fair avg: <strong className={scoreClass(m.fairScore)}>{fmt(m.fairScore)}</strong></div>
                   )}

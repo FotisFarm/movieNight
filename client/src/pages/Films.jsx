@@ -7,7 +7,7 @@ import AddMovieModal from '../components/AddMovieModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
-import { matchesMovieSearch, countryFlag, countryName, getMoviePopularity, getMovieIndicators, MOVIE_INDICATOR_OPTIONS } from '../utils';
+import { matchesMovieSearch, countryFlag, countryName, getMoviePopularity } from '../utils';
 import './Films.css';
 
 const PAGE_SIZE = 60;
@@ -64,7 +64,6 @@ const DEFAULTS = {
   filterMinLb: '',
   filterCountry: '',
   filterStudio: '',
-  filterIndicator: '',
 };
 
 export default function Films() {
@@ -96,9 +95,7 @@ export default function Films() {
       searchParams.get('runtimeMax') ||
       searchParams.get('minLb') ||
       searchParams.get('country') ||
-      searchParams.get('studio') ||
-      searchParams.get('indicator') ||
-      searchParams.get('gems') === '1'
+      searchParams.get('studio')
     )
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -125,7 +122,6 @@ export default function Films() {
   const [filterMinLb, setFilterMinLb]       = useState(() => searchParams.get('minLb') || DEFAULTS.filterMinLb);
   const [filterCountry, setFilterCountry]   = useState(() => searchParams.get('country') || DEFAULTS.filterCountry);
   const [filterStudio, setFilterStudio]     = useState(() => searchParams.get('studio') || DEFAULTS.filterStudio);
-  const [filterIndicator, setFilterIndicator] = useState(() => searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator));
   const [directors, setDirectors]           = useState([]);
   const [keywordsList, setKeywordsList]     = useState([]);
   const [countriesList, setCountriesList]   = useState([]);
@@ -169,7 +165,6 @@ export default function Films() {
     const newMinLb = searchParams.get('minLb') || DEFAULTS.filterMinLb;
     const newCountry = searchParams.get('country') || DEFAULTS.filterCountry;
     const newStudio = searchParams.get('studio') || DEFAULTS.filterStudio;
-    const newIndicator = searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator);
 
     setSearch(newQ);
     setSortBy(newSort);
@@ -192,7 +187,6 @@ export default function Films() {
     setFilterMinLb(newMinLb);
     setFilterCountry(newCountry);
     setFilterStudio(newStudio);
-    setFilterIndicator(newIndicator);
     setPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams]);
@@ -220,7 +214,6 @@ export default function Films() {
     if (filterMinLb)                          p.minLb = filterMinLb;
     if (filterCountry)                        p.country = filterCountry;
     if (filterStudio)                         p.studio = filterStudio;
-    if (filterIndicator)                      p.indicator = filterIndicator;
 
     const newSearchString = new URLSearchParams(p).toString();
     const currentParamsString = new URLSearchParams(searchParams).toString();
@@ -228,7 +221,7 @@ export default function Films() {
       lastSearchStringRef.current = newSearchString;
       setSearchParams(p, { replace: true });
     }
-  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterIndicator, searchParams, setSearchParams, voters]);
+  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, searchParams, setSearchParams, voters]);
 
   const searchTimer = useRef(null);
 
@@ -236,7 +229,7 @@ export default function Films() {
     !!filterDirector, !!filterKeyword, !!filterYearMin, !!filterYearMax,
     !!filterMinVoters, !!filterMaxVoters, !!filterProvider,
     !!filterRuntime || !!filterRuntimeMin || !!filterRuntimeMax,
-    !!filterMinLb, !!filterCountry, !!filterStudio, !!filterIndicator,
+    !!filterMinLb, !!filterCountry, !!filterStudio,
   ].filter(Boolean).length;
 
   const filtersActive = search || filterMn || filterRated || filterWl || filterStream || !!filterProvider || filterVoters.length || advancedFilterCount > 0;
@@ -274,7 +267,6 @@ export default function Films() {
     filterMinLb: setFilterMinLb,
     filterCountry: setFilterCountry,
     filterStudio: setFilterStudio,
-    filterIndicator: setFilterIndicator,
   };
   const resetFilters = useCallback(() => {
     const defaultSortVoter = voters?.[0] || 'Φώτης';
@@ -447,10 +439,6 @@ export default function Films() {
     : movies;
 
   let filteredList = searchFiltered;
-
-  if (filterIndicator) {
-    filteredList = filteredList.filter(m => getMovieIndicators(m).some(ind => ind.id === filterIndicator));
-  }
 
   // Strict voter rating filter: when sorting by voter, only show films that voter has rated (or unrated if filterRated is unvoted)
   if (sortBy === 'voter-desc' || sortBy === 'voter-asc') {
@@ -791,12 +779,6 @@ export default function Films() {
             <span className="active-chip">
               🏢 {filterStudio}
               <button type="button" onClick={() => setFilterStudio('')} title="Remove studio filter">✕</button>
-            </span>
-          )}
-          {filterIndicator && (
-            <span className="active-chip">
-              {MOVIE_INDICATOR_OPTIONS.find(o => o.id === filterIndicator)?.label.split(' (')[0] || filterIndicator}
-              <button type="button" onClick={() => setFilterIndicator('')} title="Remove indicator filter">✕</button>
             </span>
           )}
           <button type="button" className="active-chip-clear" onClick={resetFilters}>
@@ -1155,20 +1137,6 @@ export default function Films() {
             </div>
           )}
 
-          <div className="advanced-filter-item">
-            <label className="advanced-label" htmlFor="filter-indicator">Indicator</label>
-            <select
-              id="filter-indicator"
-              className="select select-sm advanced-select"
-              value={filterIndicator}
-              onChange={e => setFilterIndicator(e.target.value)}
-            >
-              {MOVIE_INDICATOR_OPTIONS.map(o => (
-                <option key={o.id} value={o.id}>{o.label}</option>
-              ))}
-            </select>
-          </div>
-
           {advancedFilterCount > 0 && (
             <button
               type="button"
@@ -1187,7 +1155,6 @@ export default function Films() {
                 setFilterMinLb('');
                 setFilterCountry('');
                 setFilterStudio('');
-                setFilterIndicator('');
               }}
               title="Clear advanced filters"
             >
@@ -1242,7 +1209,6 @@ export default function Films() {
                   listView={viewMode === 'list'}
                   scoreMode={scoreMode}
                   onWatchlistToggle={handleWatchlistToggle}
-                  activeIndicator={filterIndicator}
                 />
               ))}
             </div>
@@ -1539,22 +1505,6 @@ export default function Films() {
                     })}
                   </div>
                 )}
-              </div>
-
-              {/* Indicator */}
-              <div className="mobile-drawer-section">
-                <label className="mobile-section-label" htmlFor="mobile-filter-indicator">Indicator</label>
-                <select
-                  id="mobile-filter-indicator"
-                  className="select select-sm"
-                  style={{ width: '100%' }}
-                  value={filterIndicator}
-                  onChange={e => setFilterIndicator(e.target.value)}
-                >
-                  {MOVIE_INDICATOR_OPTIONS.map(o => (
-                    <option key={o.id} value={o.id}>{o.label}</option>
-                  ))}
-                </select>
               </div>
 
               {/* Release Year */}
