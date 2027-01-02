@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { useAppConfig } from '../AppConfigContext';
-import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, formatVotes, getMoviePopularity, isHiddenGem, parseAwards } from '../utils';
+import { fmtScore10 as fmt, scoreClass, extractImdbId, posterUrl, backdropUrl, formatRuntime, countryFlag, countryName, languageName, formatMoney, formatVotes, getMoviePopularity, getMovieIndicators, parseAwards } from '../utils';
 import ReorderTop10Dialog from './ReorderTop10Dialog';
 import LetterboxdPill from './LetterboxdPill';
 import TrailerModal from './TrailerModal';
@@ -964,8 +964,7 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
                       {[
                         movie.country ? countryFlag(movie.country) : null,
                         movie.awards ? '🏆' : null,
-                        isHiddenGem(movie) ? '💎' : null,
-                        movie.revenue ? formatMoney(movie.revenue) : null,
+                        ...getMovieIndicators(movie).slice(0, 2).map(ind => ind.icon),
                       ].filter(Boolean).join(' · ')}
                     </span>
                   )}
@@ -1095,72 +1094,110 @@ export default function MovieModal({ movieId: propMovieId, onClose, onSaved, onD
                         </div>
                       );
                     })()}
-                    <div className="movie-meta-chips">
-                      {isHiddenGem(movie) && (
-                        <span className="movie-meta-chip chip-hidden-gem" title="High-rated under-the-radar film">
-                          💎 Hidden Gem
-                        </span>
-                      )}
-                      {(() => {
-                        const pop = getMoviePopularity(movie);
-                        return pop ? (
-                          <span className="movie-meta-chip" title={`${pop.count.toLocaleString()} votes on ${pop.source === 'LB' ? 'Letterboxd' : 'IMDb'}`}>
-                            👥 {formatVotes(pop.count)} {pop.source} votes
-                          </span>
-                        ) : null;
-                      })()}
-                      {movie.rogerebert_rating != null && (
-                        movie.rogerebert_url ? (
-                          <a
-                            href={`https://www.rogerebert.com/reviews/${movie.rogerebert_url}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="movie-meta-chip chip-niche-link"
-                            title="Read RogerEbert.com review"
-                          >
-                            ✍️ Ebert {Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')}/4 ↗
-                          </a>
-                        ) : (
-                          <span className="movie-meta-chip" title="RogerEbert.com rating">
-                            ✍️ Ebert {Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')}/4
-                          </span>
-                        )
-                      )}
-                      {movie.myanimelist_rating != null && (
-                        <span className="movie-meta-chip" title="MyAnimeList rating">
-                          🎌 MAL {Number(movie.myanimelist_rating).toFixed(1)}
-                        </span>
-                      )}
-                      {movie.country && (
-                        <span className="movie-meta-chip" title={`Country: ${countryName(movie.country)}`}>
-                          {countryFlag(movie.country)} {countryName(movie.country)}
-                        </span>
-                      )}
-                      {movie.language && (
-                        <span className="movie-meta-chip" title={`Language: ${languageName(movie.language)}`}>
-                          🗣️ {languageName(movie.language)}
-                        </span>
-                      )}
-                      {movie.rt_audience != null && (
-                        <span className="movie-meta-chip" title="Rotten Tomatoes Audience (Popcornmeter)">
-                          🍿 Audience {movie.rt_audience}%
-                        </span>
-                      )}
-                      {(movie.budget || movie.revenue) && (
-                        <span className="movie-meta-chip" title={`Budget: ${formatMoney(movie.budget) || 'N/A'} · Box Office: ${formatMoney(movie.revenue) || 'N/A'}`}>
-                          💰 {movie.budget && movie.revenue
-                            ? `${formatMoney(movie.budget)} → ${formatMoney(movie.revenue)}`
-                            : movie.revenue
-                              ? `${formatMoney(movie.revenue)} BO`
-                              : `${formatMoney(movie.budget)} budget`}
-                        </span>
-                      )}
-                      {Array.isArray(movie.studios) && movie.studios.slice(0, 3).map(s => (
-                        <span key={s} className="movie-meta-chip chip-studio" title={`Studio: ${s}`}>
-                          🏢 {s}
-                        </span>
-                      ))}
-                    </div>
+                    {/* Computed Film Indicators — clean bulleted list (same style as Awards) */}
+                    {(() => {
+                      const indicators = getMovieIndicators(movie);
+                      if (indicators.length === 0) return null;
+                      return (
+                        <div className="movie-facts-card movie-indicators-card">
+                          <div className="movie-facts-header">✨ Highlights</div>
+                          <ul className="movie-indicators-list">
+                            {indicators.map(ind => (
+                              <li key={ind.id} className={`movie-ind-item ind-tone-${ind.tone}`}>
+                                <strong className="movie-ind-name">{ind.icon} {ind.label}</strong>
+                                <span className="movie-ind-sep"> — </span>
+                                <span className="movie-ind-detail">{ind.detail}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Structured Film Facts list (replaces pill cloud) */}
+                    {(() => {
+                      const pop = getMoviePopularity(movie);
+                      const originParts = [
+                        movie.country ? `${countryFlag(movie.country)} ${countryName(movie.country)}` : null,
+                        movie.language ? languageName(movie.language) : null,
+                      ].filter(Boolean);
+                      const studios = Array.isArray(movie.studios) ? movie.studios.filter(Boolean).slice(0, 4) : [];
+                      const hasFacts = Boolean(
+                        originParts.length || pop || movie.rt_audience != null || movie.rogerebert_rating != null ||
+                        movie.myanimelist_rating != null || movie.budget || movie.revenue || studios.length
+                      );
+                      if (!hasFacts) return null;
+                      return (
+                        <div className="movie-facts-card">
+                          <div className="movie-facts-header">📋 Film Facts</div>
+                          <dl className="movie-facts-list">
+                            {originParts.length > 0 && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">🌍 Origin</dt>
+                                <dd className="wd-credit-val">{originParts.join(' · ')}</dd>
+                              </div>
+                            )}
+                            {pop && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">👥 Popularity</dt>
+                                <dd className="wd-credit-val" title={`${pop.count.toLocaleString()} votes on ${pop.source === 'LB' ? 'Letterboxd' : 'IMDb'}`}>
+                                  {formatVotes(pop.count)} {pop.source === 'LB' ? 'Letterboxd' : 'IMDb'} votes
+                                </dd>
+                              </div>
+                            )}
+                            {movie.rt_audience != null && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">🍿 Audience</dt>
+                                <dd className="wd-credit-val">{movie.rt_audience}% (Rotten Tomatoes)</dd>
+                              </div>
+                            )}
+                            {movie.rogerebert_rating != null && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">✍️ Roger Ebert</dt>
+                                <dd className="wd-credit-val">
+                                  {movie.rogerebert_url ? (
+                                    <a
+                                      href={`https://www.rogerebert.com/reviews/${movie.rogerebert_url}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="movie-fact-link"
+                                    >
+                                      {Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')} / 4 ↗
+                                    </a>
+                                  ) : (
+                                    `${Number(movie.rogerebert_rating).toFixed(1).replace(/\.0$/, '')} / 4`
+                                  )}
+                                </dd>
+                              </div>
+                            )}
+                            {movie.myanimelist_rating != null && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">🎌 MyAnimeList</dt>
+                                <dd className="wd-credit-val">{Number(movie.myanimelist_rating).toFixed(1)} / 10</dd>
+                              </div>
+                            )}
+                            {(movie.budget || movie.revenue) && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">💰 Box Office</dt>
+                                <dd className="wd-credit-val">
+                                  {movie.budget && movie.revenue
+                                    ? `${formatMoney(movie.budget)} budget → ${formatMoney(movie.revenue)} worldwide`
+                                    : movie.revenue
+                                      ? `${formatMoney(movie.revenue)} worldwide`
+                                      : `${formatMoney(movie.budget)} budget`}
+                                </dd>
+                              </div>
+                            )}
+                            {studios.length > 0 && (
+                              <div className="wd-credit-row">
+                                <dt className="wd-credit-lbl">🏢 Studios</dt>
+                                <dd className="wd-credit-val">{studios.join(', ')}</dd>
+                              </div>
+                            )}
+                          </dl>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

@@ -222,6 +222,126 @@ export function isHiddenGem(movie, { requireQuality = true } = {}) {
   return false;
 }
 
+export const MOVIE_INDICATOR_OPTIONS = [
+  { id: '', label: 'All Indicators' },
+  { id: 'hidden_gem', label: '💎 Hidden Gem (<50K votes, acclaimed)' },
+  { id: 'deep_cut', label: '🕯️ Deep Cut (<10K votes)' },
+  { id: 'blockbuster', label: '🍿 Mainstream Hit (>1M votes)' },
+  { id: 'acclaimed', label: '🏆 Universal Acclaim (MC ≥85 / RT ≥95%)' },
+  { id: 'critics_split', label: '⚔️ Critics vs. Audience Split (≥25% gap)' },
+  { id: 'sleeper_hit', label: '🔥 Sleeper Hit (≥5× budget ROI)' },
+  { id: 'box_office_bomb', label: '📉 Box Office Bomb (revenue < budget)' },
+];
+
+// Single source of truth for computed film indicators (0 extra API calls)
+export function getMovieIndicators(movie) {
+  if (!movie) return [];
+  const list = [];
+  const lbV = movie.letterboxd_votes != null && Number(movie.letterboxd_votes) > 0 ? Number(movie.letterboxd_votes) : null;
+  const imV = movie.imdb_votes != null && Number(movie.imdb_votes) > 0 ? Number(movie.imdb_votes) : null;
+  const pop = getMoviePopularity(movie);
+
+  // 1. Hidden Gem
+  if (isHiddenGem(movie)) {
+    list.push({
+      id: 'hidden_gem',
+      icon: '💎',
+      label: 'Hidden Gem',
+      shortLabel: 'Gem',
+      tone: 'cyan',
+      detail: pop
+        ? `Under-the-radar (${formatVotes(pop.count)} ${pop.source} votes) with strong acclaim`
+        : 'Under-the-radar film with strong acclaim',
+    });
+  }
+
+  // 2. Deep Cut (<10K LB votes or <5K IMDb votes)
+  const isDeepCut = lbV != null ? lbV < 10000 : (imV != null ? imV < 5000 : false);
+  if (isDeepCut) {
+    list.push({
+      id: 'deep_cut',
+      icon: '🕯️',
+      label: 'Deep Cut',
+      shortLabel: 'Deep Cut',
+      tone: 'purple',
+      detail: pop ? `Ultra-obscure (${formatVotes(pop.count)} ${pop.source} votes)` : 'Ultra-obscure catalog pick',
+    });
+  }
+
+  // 3. Mainstream Hit (>1M LB or IMDb votes)
+  if ((lbV != null && lbV >= 1000000) || (imV != null && imV >= 1000000)) {
+    const bigCount = Math.max(lbV || 0, imV || 0);
+    const bigSrc = (lbV || 0) >= (imV || 0) ? 'LB' : 'IMDb';
+    list.push({
+      id: 'blockbuster',
+      icon: '🍿',
+      label: 'Mainstream Hit',
+      shortLabel: 'Mainstream',
+      tone: 'gold',
+      detail: `Widely seen (${formatVotes(bigCount)} ${bigSrc} votes)`,
+    });
+  }
+
+  // 4. Universal Acclaim (Metacritic >= 85 or RT Critics >= 95%)
+  const mc = movie.metacritic != null ? Number(movie.metacritic) : null;
+  const rtC = movie.rt_critics != null ? Number(movie.rt_critics) : null;
+  if ((mc != null && mc >= 85) || (rtC != null && rtC >= 95)) {
+    const reasons = [];
+    if (mc != null && mc >= 85) reasons.push(`Metacritic ${mc}`);
+    if (rtC != null && rtC >= 95) reasons.push(`RT ${rtC}%`);
+    list.push({
+      id: 'acclaimed',
+      icon: '🏆',
+      label: 'Universal Acclaim',
+      shortLabel: 'Acclaimed',
+      tone: 'green',
+      detail: reasons.join(' · '),
+    });
+  }
+
+  // 5. Critics vs. Audience Split (>= 25% gap on RT)
+  const rtA = movie.rt_audience != null ? Number(movie.rt_audience) : null;
+  if (rtC != null && rtA != null && Math.abs(rtC - rtA) >= 25) {
+    const leaning = rtC > rtA ? 'Critics higher' : 'Audience higher';
+    list.push({
+      id: 'critics_split',
+      icon: '⚔️',
+      label: 'Critics vs. Audience Split',
+      shortLabel: 'Split',
+      tone: 'orange',
+      detail: `RT Critics ${rtC}% vs Audience ${rtA}% (${leaning})`,
+    });
+  }
+
+  // 6. Sleeper Hit vs Box Office Bomb
+  const budget = movie.budget != null && Number(movie.budget) > 0 ? Number(movie.budget) : null;
+  const revenue = movie.revenue != null && Number(movie.revenue) > 0 ? Number(movie.revenue) : null;
+  if (budget != null && revenue != null) {
+    if (budget >= 50000 && revenue >= budget * 5) {
+      const mult = (revenue / budget).toFixed(revenue / budget >= 10 ? 0 : 1);
+      list.push({
+        id: 'sleeper_hit',
+        icon: '🔥',
+        label: 'Sleeper Hit',
+        shortLabel: `${mult}× ROI`,
+        tone: 'green',
+        detail: `${formatMoney(revenue)} worldwide on a ${formatMoney(budget)} budget (${mult}×)`,
+      });
+    } else if (budget >= 1000000 && revenue < budget) {
+      list.push({
+        id: 'box_office_bomb',
+        icon: '📉',
+        label: 'Box Office Bomb',
+        shortLabel: 'BO Bomb',
+        tone: 'red',
+        detail: `${formatMoney(revenue)} worldwide on a ${formatMoney(budget)} budget`,
+      });
+    }
+  }
+
+  return list;
+}
+
 /**
  * Parses MDBList's run-on awards summary string into clean, unambiguous
  * `wins` and `nominations` lists — clearly separating Oscars from other awards.

@@ -145,6 +145,35 @@
   margin: 0;
 }
 
+/* ── Compact Computed Indicator Badges on Movie Tiles ── */
+.badge-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 1.3;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.badge-ind-text {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.badge-ind-cyan   { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); color: #38bdf8; }
+.badge-ind-purple { background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.35); color: #c084fc; }
+.badge-ind-gold   { background: rgba(232, 197, 71, 0.12); border-color: rgba(232, 197, 71, 0.35); color: var(--gold); }
+.badge-ind-green  { background: rgba(63, 185, 80, 0.12);  border-color: rgba(63, 185, 80, 0.35);  color: #3fb950; }
+.badge-ind-orange { background: rgba(251, 146, 60, 0.14); border-color: rgba(251, 146, 60, 0.38); color: #fb923c; }
+.badge-ind-red    { background: rgba(248, 81, 73, 0.12);  border-color: rgba(248, 81, 73, 0.35);  color: #f85149; }
+
+.badge-ind-active {
+  padding: 1px 7px;
+}
+
 .card-ratings {
   display: flex;
   flex-wrap: wrap;

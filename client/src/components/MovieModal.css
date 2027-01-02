@@ -1386,5 +1386,82 @@ a.series-pill-external:hover {
   color: var(--gold);
 }
 
+/* ── Structured Film Facts & Highlights List Cards (replaces pill cloud) ── */
+.movie-facts-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.movie-indicators-card {
+  background: rgba(56, 189, 248, 0.05);
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+.movie-facts-header {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text3);
+}
+
+.movie-indicators-card .movie-facts-header {
+  color: #38bdf8;
+}
+
+.movie-facts-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.movie-facts-list dt,
+.movie-facts-list dd {
+  margin: 0;
+}
+
+.movie-fact-link {
+  color: var(--gold);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.movie-fact-link:hover {
+  text-decoration: underline;
+}
+
+.movie-indicators-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.movie-ind-name {
+  font-weight: 700;
+}
+
+.movie-ind-item.ind-tone-cyan .movie-ind-name   { color: #38bdf8; }
+.movie-ind-item.ind-tone-purple .movie-ind-name { color: #c084fc; }
+.movie-ind-item.ind-tone-gold .movie-ind-name   { color: var(--gold); }
+.movie-ind-item.ind-tone-green .movie-ind-name  { color: #3fb950; }
+.movie-ind-item.ind-tone-orange .movie-ind-name { color: #fb923c; }
+.movie-ind-item.ind-tone-red .movie-ind-name    { color: #f85149; }
+
+.movie-ind-sep,
+.movie-ind-detail {
+  color: var(--text2);
+}
+
 
 

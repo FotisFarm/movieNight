@@ -7,7 +7,7 @@ import AddMovieModal from '../components/AddMovieModal';
 import { useToast } from '../hooks/useToast.jsx';
 import { useRankMap } from '../hooks/useRankMap';
 import { useAppConfig } from '../AppConfigContext';
-import { matchesMovieSearch, countryFlag, countryName, getMoviePopularity, isHiddenGem } from '../utils';
+import { matchesMovieSearch, countryFlag, countryName, getMoviePopularity, getMovieIndicators, MOVIE_INDICATOR_OPTIONS } from '../utils';
 import './Films.css';
 
 const PAGE_SIZE = 60;
@@ -65,7 +65,7 @@ const DEFAULTS = {
   filterCountry: '',
   filterStudio: '',
   filterAwards: false,
-  filterHiddenGems: false,
+  filterIndicator: '',
 };
 
 export default function Films() {
@@ -99,6 +99,7 @@ export default function Films() {
       searchParams.get('country') ||
       searchParams.get('studio') ||
       searchParams.get('awards') === '1' ||
+      searchParams.get('indicator') ||
       searchParams.get('gems') === '1'
     )
   );
@@ -127,7 +128,7 @@ export default function Films() {
   const [filterCountry, setFilterCountry]   = useState(() => searchParams.get('country') || DEFAULTS.filterCountry);
   const [filterStudio, setFilterStudio]     = useState(() => searchParams.get('studio') || DEFAULTS.filterStudio);
   const [filterAwards, setFilterAwards]     = useState(() => searchParams.get('awards') === '1');
-  const [filterHiddenGems, setFilterHiddenGems] = useState(() => searchParams.get('gems') === '1');
+  const [filterIndicator, setFilterIndicator] = useState(() => searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator));
   const [directors, setDirectors]           = useState([]);
   const [keywordsList, setKeywordsList]     = useState([]);
   const [countriesList, setCountriesList]   = useState([]);
@@ -172,7 +173,7 @@ export default function Films() {
     const newCountry = searchParams.get('country') || DEFAULTS.filterCountry;
     const newStudio = searchParams.get('studio') || DEFAULTS.filterStudio;
     const newAwards = searchParams.get('awards') === '1';
-    const newHiddenGems = searchParams.get('gems') === '1';
+    const newIndicator = searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator);
 
     setSearch(newQ);
     setSortBy(newSort);
@@ -196,7 +197,7 @@ export default function Films() {
     setFilterCountry(newCountry);
     setFilterStudio(newStudio);
     setFilterAwards(newAwards);
-    setFilterHiddenGems(newHiddenGems);
+    setFilterIndicator(newIndicator);
     setPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams]);
@@ -225,7 +226,7 @@ export default function Films() {
     if (filterCountry)                        p.country = filterCountry;
     if (filterStudio)                         p.studio = filterStudio;
     if (filterAwards)                         p.awards = '1';
-    if (filterHiddenGems)                     p.gems = '1';
+    if (filterIndicator)                      p.indicator = filterIndicator;
 
     const newSearchString = new URLSearchParams(p).toString();
     const currentParamsString = new URLSearchParams(searchParams).toString();
@@ -233,7 +234,7 @@ export default function Films() {
       lastSearchStringRef.current = newSearchString;
       setSearchParams(p, { replace: true });
     }
-  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterHiddenGems, searchParams, setSearchParams, voters]);
+  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterIndicator, searchParams, setSearchParams, voters]);
 
   const searchTimer = useRef(null);
 
@@ -241,7 +242,7 @@ export default function Films() {
     !!filterDirector, !!filterKeyword, !!filterYearMin, !!filterYearMax,
     !!filterMinVoters, !!filterMaxVoters, !!filterProvider,
     !!filterRuntime || !!filterRuntimeMin || !!filterRuntimeMax,
-    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards, filterHiddenGems,
+    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards, !!filterIndicator,
   ].filter(Boolean).length;
 
   const filtersActive = search || filterMn || filterRated || filterWl || filterStream || !!filterProvider || filterVoters.length || advancedFilterCount > 0;
@@ -280,7 +281,7 @@ export default function Films() {
     filterCountry: setFilterCountry,
     filterStudio: setFilterStudio,
     filterAwards: setFilterAwards,
-    filterHiddenGems: setFilterHiddenGems,
+    filterIndicator: setFilterIndicator,
   };
   const resetFilters = useCallback(() => {
     const defaultSortVoter = voters?.[0] || 'Φώτης';
@@ -407,10 +408,9 @@ export default function Films() {
         country:    filterCountry    || undefined,
         studio:     filterStudio     || undefined,
         awards:     filterAwards     ? '1' : undefined,
-        hiddenGems: filterHiddenGems ? '1' : undefined,
       });
     }, 250);
-  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterHiddenGems, fetchMovies, activeGroup?.id, includeGuests]);
+  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, fetchMovies, activeGroup?.id, includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 
@@ -456,8 +456,8 @@ export default function Films() {
 
   let filteredList = searchFiltered;
 
-  if (filterHiddenGems) {
-    filteredList = filteredList.filter(m => isHiddenGem(m));
+  if (filterIndicator) {
+    filteredList = filteredList.filter(m => getMovieIndicators(m).some(ind => ind.id === filterIndicator));
   }
 
   // Strict voter rating filter: when sorting by voter, only show films that voter has rated (or unrated if filterRated is unvoted)
@@ -807,10 +807,10 @@ export default function Films() {
               <button type="button" onClick={() => setFilterAwards(false)} title="Remove awards filter">✕</button>
             </span>
           )}
-          {filterHiddenGems && (
+          {filterIndicator && (
             <span className="active-chip">
-              💎 Hidden Gems
-              <button type="button" onClick={() => setFilterHiddenGems(false)} title="Remove Hidden Gems filter">✕</button>
+              {MOVIE_INDICATOR_OPTIONS.find(o => o.id === filterIndicator)?.label.split(' (')[0] || filterIndicator}
+              <button type="button" onClick={() => setFilterIndicator('')} title="Remove indicator filter">✕</button>
             </span>
           )}
           <button type="button" className="active-chip-clear" onClick={resetFilters}>
@@ -1170,6 +1170,20 @@ export default function Films() {
           )}
 
           <div className="advanced-filter-item">
+            <label className="advanced-label" htmlFor="filter-indicator">Indicator</label>
+            <select
+              id="filter-indicator"
+              className="select select-sm advanced-select"
+              value={filterIndicator}
+              onChange={e => setFilterIndicator(e.target.value)}
+            >
+              {MOVIE_INDICATOR_OPTIONS.map(o => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="advanced-filter-item">
             <span className="advanced-label">Awards</span>
             <button
               type="button"
@@ -1178,15 +1192,6 @@ export default function Films() {
               onClick={() => setFilterAwards(a => !a)}
             >
               🏆 Award-Recognized
-            </button>
-            <button
-              type="button"
-              className={`filter-chip${filterHiddenGems ? ' active' : ''}`}
-              style={{ height: 30, fontSize: 12 }}
-              onClick={() => setFilterHiddenGems(g => !g)}
-              title="High-rated under-the-radar films (<50K LB votes)"
-            >
-              💎 Hidden Gems
             </button>
           </div>
 
@@ -1206,6 +1211,10 @@ export default function Films() {
                 setFilterRuntimeMin('');
                 setFilterRuntimeMax('');
                 setFilterMinLb('');
+                setFilterCountry('');
+                setFilterStudio('');
+                setFilterAwards(false);
+                setFilterIndicator('');
               }}
               title="Clear advanced filters"
             >
@@ -1260,6 +1269,7 @@ export default function Films() {
                   listView={viewMode === 'list'}
                   scoreMode={scoreMode}
                   onWatchlistToggle={handleWatchlistToggle}
+                  activeIndicator={filterIndicator}
                 />
               ))}
             </div>
@@ -1556,6 +1566,22 @@ export default function Films() {
                     })}
                   </div>
                 )}
+              </div>
+
+              {/* Indicator */}
+              <div className="mobile-drawer-section">
+                <label className="mobile-section-label" htmlFor="mobile-filter-indicator">Indicator</label>
+                <select
+                  id="mobile-filter-indicator"
+                  className="select select-sm"
+                  style={{ width: '100%' }}
+                  value={filterIndicator}
+                  onChange={e => setFilterIndicator(e.target.value)}
+                >
+                  {MOVIE_INDICATOR_OPTIONS.map(o => (
+                    <option key={o.id} value={o.id}>{o.label}</option>
+                  ))}
+                </select>
               </div>
 
               {/* Release Year */}

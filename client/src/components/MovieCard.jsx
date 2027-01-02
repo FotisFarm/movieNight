@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import RankIcon from './RankIcon';
 import WatchlistBadge from './WatchlistBadge';
-import { fmtScore10 as fmt, scoreClass, posterUrl, formatRuntime } from '../utils';
+import { fmtScore10 as fmt, scoreClass, posterUrl, formatRuntime, getMovieIndicators } from '../utils';
 import { useAppConfig } from '../AppConfigContext';
 import {
   useRatingHistory, useAnchor, useHoverIntent, HistoryPopover, HistoryWindow,
@@ -251,9 +251,39 @@ export function StreamBadge({ streamGr }) {
   );
 }
 
-export default function MovieCard({ movie, onClick, listView = false, scoreMode = 'fair', onWatchlistToggle }) {
+export default function MovieCard({ movie, onClick, listView = false, scoreMode = 'fair', onWatchlistToggle, activeIndicator = '' }) {
   const { voters, guestVoters = [], includeGuests = false, minVoters } = useAppConfig();
   const { id, title, director, year, runtime, mn, watchlist, rank_global, mn_rank, ratings, top3, fairBoosted, voterCount, imdb_rating, imdb_id, letterboxd_rating, poster_path, stream_gr, otherRatings, originalsScore, originalsBoostedScore, originalsVoterCount, originalsMn } = movie;
+
+  const indicators = useMemo(() => {
+    const all = getMovieIndicators(movie);
+    if (!all.length) return [];
+    if (activeIndicator) {
+      const idx = all.findIndex(x => x.id === activeIndicator);
+      if (idx > 0) {
+        const copy = [...all];
+        const [hit] = copy.splice(idx, 1);
+        copy.unshift(hit);
+        return copy.slice(0, 3);
+      }
+    }
+    return all.slice(0, 3);
+  }, [movie, activeIndicator]);
+
+  const IndicatorBadges = indicators.length > 0 && (
+    <>
+      {indicators.map(ind => (
+        <span
+          key={ind.id}
+          className={`badge badge-indicator badge-ind-${ind.tone}${activeIndicator === ind.id ? ' badge-ind-active' : ''}`}
+          title={`${ind.label} — ${ind.detail}`}
+        >
+          <span aria-hidden="true">{ind.icon}</span>
+          {activeIndicator === ind.id && <span className="badge-ind-text">{ind.shortLabel}</span>}
+        </span>
+      ))}
+    </>
+  );
 
   const hasScore = voterCount >= minVoters;
   const displayScore = hasScore
@@ -292,6 +322,7 @@ export default function MovieCard({ movie, onClick, listView = false, scoreMode 
           <WatchlistBadge id={id} watchlist={watchlist} onToggle={onWatchlistToggle} />
           {rank_global && <span className="badge badge-ranked">#{rank_global}</span>}
           <StreamBadge streamGr={stream_gr} />
+          {IndicatorBadges}
         </div>
 
         <div className="card-ratings">
@@ -310,7 +341,7 @@ export default function MovieCard({ movie, onClick, listView = false, scoreMode 
     );
   }
 
-  const hasBadges = Boolean(mn || watchlist || rank_global || onWatchlistToggle || stream_gr);
+  const hasBadges = Boolean(mn || watchlist || rank_global || onWatchlistToggle || stream_gr || indicators.length > 0);
   const hasOtherRatings = Boolean(originalsScore != null || (otherRatings && Object.keys(otherRatings).length > 0));
   const hasVoterRatings = Boolean(
     ratings && (
@@ -346,6 +377,7 @@ export default function MovieCard({ movie, onClick, listView = false, scoreMode 
             <WatchlistBadge id={id} watchlist={watchlist} onToggle={onWatchlistToggle} />
             {rank_global && <span className="badge badge-ranked">#{rank_global}</span>}
             <StreamBadge streamGr={stream_gr} />
+            {IndicatorBadges}
           </div>
         )}
 
