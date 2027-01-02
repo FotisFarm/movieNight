@@ -64,7 +64,6 @@ const DEFAULTS = {
   filterMinLb: '',
   filterCountry: '',
   filterStudio: '',
-  filterAwards: false,
   filterIndicator: '',
 };
 
@@ -98,7 +97,6 @@ export default function Films() {
       searchParams.get('minLb') ||
       searchParams.get('country') ||
       searchParams.get('studio') ||
-      searchParams.get('awards') === '1' ||
       searchParams.get('indicator') ||
       searchParams.get('gems') === '1'
     )
@@ -127,7 +125,6 @@ export default function Films() {
   const [filterMinLb, setFilterMinLb]       = useState(() => searchParams.get('minLb') || DEFAULTS.filterMinLb);
   const [filterCountry, setFilterCountry]   = useState(() => searchParams.get('country') || DEFAULTS.filterCountry);
   const [filterStudio, setFilterStudio]     = useState(() => searchParams.get('studio') || DEFAULTS.filterStudio);
-  const [filterAwards, setFilterAwards]     = useState(() => searchParams.get('awards') === '1');
   const [filterIndicator, setFilterIndicator] = useState(() => searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator));
   const [directors, setDirectors]           = useState([]);
   const [keywordsList, setKeywordsList]     = useState([]);
@@ -172,7 +169,6 @@ export default function Films() {
     const newMinLb = searchParams.get('minLb') || DEFAULTS.filterMinLb;
     const newCountry = searchParams.get('country') || DEFAULTS.filterCountry;
     const newStudio = searchParams.get('studio') || DEFAULTS.filterStudio;
-    const newAwards = searchParams.get('awards') === '1';
     const newIndicator = searchParams.get('indicator') || (searchParams.get('gems') === '1' ? 'hidden_gem' : DEFAULTS.filterIndicator);
 
     setSearch(newQ);
@@ -196,7 +192,6 @@ export default function Films() {
     setFilterMinLb(newMinLb);
     setFilterCountry(newCountry);
     setFilterStudio(newStudio);
-    setFilterAwards(newAwards);
     setFilterIndicator(newIndicator);
     setPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -225,7 +220,6 @@ export default function Films() {
     if (filterMinLb)                          p.minLb = filterMinLb;
     if (filterCountry)                        p.country = filterCountry;
     if (filterStudio)                         p.studio = filterStudio;
-    if (filterAwards)                         p.awards = '1';
     if (filterIndicator)                      p.indicator = filterIndicator;
 
     const newSearchString = new URLSearchParams(p).toString();
@@ -234,7 +228,7 @@ export default function Films() {
       lastSearchStringRef.current = newSearchString;
       setSearchParams(p, { replace: true });
     }
-  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, filterIndicator, searchParams, setSearchParams, voters]);
+  }, [search, sortBy, sortVoter, filterMn, filterRated, filterWl, filterStream, filterProvider, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntime, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterIndicator, searchParams, setSearchParams, voters]);
 
   const searchTimer = useRef(null);
 
@@ -242,7 +236,7 @@ export default function Films() {
     !!filterDirector, !!filterKeyword, !!filterYearMin, !!filterYearMax,
     !!filterMinVoters, !!filterMaxVoters, !!filterProvider,
     !!filterRuntime || !!filterRuntimeMin || !!filterRuntimeMax,
-    !!filterMinLb, !!filterCountry, !!filterStudio, filterAwards, !!filterIndicator,
+    !!filterMinLb, !!filterCountry, !!filterStudio, !!filterIndicator,
   ].filter(Boolean).length;
 
   const filtersActive = search || filterMn || filterRated || filterWl || filterStream || !!filterProvider || filterVoters.length || advancedFilterCount > 0;
@@ -280,7 +274,6 @@ export default function Films() {
     filterMinLb: setFilterMinLb,
     filterCountry: setFilterCountry,
     filterStudio: setFilterStudio,
-    filterAwards: setFilterAwards,
     filterIndicator: setFilterIndicator,
   };
   const resetFilters = useCallback(() => {
@@ -407,10 +400,9 @@ export default function Films() {
         minLb:      filterMinLb      || undefined,
         country:    filterCountry    || undefined,
         studio:     filterStudio     || undefined,
-        awards:     filterAwards     ? '1' : undefined,
       });
     }, 250);
-  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, filterAwards, fetchMovies, activeGroup?.id, includeGuests]);
+  }, [sortBy, sortVoter, filterMn, filterWl, filterStream, filterProvider, filterRated, filterVoters, filterDirector, filterKeyword, filterYearMin, filterYearMax, filterMinVoters, filterMaxVoters, filterRuntimeMin, filterRuntimeMax, filterMinLb, filterCountry, filterStudio, fetchMovies, activeGroup?.id, includeGuests]);
 
   const rankMap = useRankMap(allMovies);
 
@@ -801,12 +793,6 @@ export default function Films() {
               <button type="button" onClick={() => setFilterStudio('')} title="Remove studio filter">✕</button>
             </span>
           )}
-          {filterAwards && (
-            <span className="active-chip">
-              🏆 Award Winners
-              <button type="button" onClick={() => setFilterAwards(false)} title="Remove awards filter">✕</button>
-            </span>
-          )}
           {filterIndicator && (
             <span className="active-chip">
               {MOVIE_INDICATOR_OPTIONS.find(o => o.id === filterIndicator)?.label.split(' (')[0] || filterIndicator}
@@ -1183,18 +1169,6 @@ export default function Films() {
             </select>
           </div>
 
-          <div className="advanced-filter-item">
-            <span className="advanced-label">Awards</span>
-            <button
-              type="button"
-              className={`filter-chip${filterAwards ? ' active' : ''}`}
-              style={{ height: 30, fontSize: 12 }}
-              onClick={() => setFilterAwards(a => !a)}
-            >
-              🏆 Award-Recognized
-            </button>
-          </div>
-
           {advancedFilterCount > 0 && (
             <button
               type="button"
@@ -1213,7 +1187,6 @@ export default function Films() {
                 setFilterMinLb('');
                 setFilterCountry('');
                 setFilterStudio('');
-                setFilterAwards(false);
                 setFilterIndicator('');
               }}
               title="Clear advanced filters"
